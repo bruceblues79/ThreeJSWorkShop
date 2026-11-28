@@ -48,7 +48,7 @@
   全部记录在 [HarborDefender/AGENTS.md](HarborDefender/AGENTS.md) 的「交付与注入（实测）」一节，本节不重复数字。
 - 摘要：交付是把 `model.ts` 拷成兄弟项目 `src/scene-assets/<映射名>.scene-asset.ts`，由 `battle-setup.ts`
   以 `.js` 后缀 import；兄弟项目全仓 grep `ThreeJSWorkShop` 无命中，即没有任何跨仓库路径、脚本或依赖。
-- 反向（回流）也一样是拷贝，但要顺手补浏览台缺的依赖：wall v6 的积水需要天空 cubemap，而浏览台没有天幕，
-  因此新增了 `viewer/sky-cube.ts`（程序化天空 + `createWallWithPreviewSky()` 包装工厂）。
+- 反向（回流）也一样是拷贝，且不需要给浏览台补依赖：wall v6 的积水天空 cubemap 只在兄弟项目侧传入，
+  浏览台留空即可（预览里积水呈近纯黑薄膜）。
 
 

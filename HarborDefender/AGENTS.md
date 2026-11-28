@@ -104,7 +104,7 @@ cannon                     Group
 陆地侧 z = -1.1，无城垛、无护墙。本仓库资产补齐乱石墙身、临海垛口护墙与墙顶碎石，不含炮、基座盘与海面。
 
 - 代码：`HarborDefender/wall/src/wall-model.ts`，`createHarborWall(skyReflection?: THREE.Texture | null)` 返回 `THREE.Group`。
-  浏览台经 `viewer/sky-cube.ts` 的 `createWallWithPreviewSky()` 传入程序化天空 cubemap（浏览台自身无天幕）。
+  浏览台直接注册 `createHarborWall`、不传 `skyReflection`（浏览台没有天幕，也不为它造天空）；镜面反射只在兄弟项目里出现。
 - 浏览台：`?asset=wall`，资产 id `wall`。
 - 实测包围盒：3.018 × 0.713 × 0.522 m（含战损削角与碎石）；墙身本体 3.006 × 0.500 × 0.524。
   取数：2026-11-28 `npm run viewer:build -- wall` 后 headless Chrome 访问 `?asset=wall&hud=1`，读读数面板。
@@ -135,7 +135,7 @@ cannon                     Group
 - 积水：墙顶 +Y 面 3 片 14 边不规则薄水膜（每片 14 tri），左右不对称，局部 y = +0.251（高墙顶 1 mm），
   中心 xz = (0.372, -0.078)、(0.98, -0.15)、(-0.98, -0.155)，尺寸 0.18–0.21 × 0.11–0.12 m；
   已避开炮位安装盘（±0.75/0，半径 0.23）、陆侧墙顶啃口（x = ±0.37 且 z > 0.12）与两端碎石堆。
-  不传 `skyReflection` 时积水为纯黑薄膜；浏览台传的是 `viewer/sky-cube.ts` 生成的 6 面 64 × 64 程序化天空 cubemap。
+  不传 `skyReflection` 时积水采样空 sampler，按实现呈近纯黑薄膜（未做像素级确认）；兄弟项目在 `battle-setup.ts` 传入海面同款天空 cubemap。
 - 渲染成本：实测 1546 tri / 2 Mesh = 2 draw call / 2 材质 / 3 张贴图（碎石 120 tri、积水 42 tri；3 张贴图全在 `wall-stone`，
   积水采样的是外部 cubemap，不占材质贴图槽）。取数同尺寸一项。
 - 兼容：兄弟项目常量不用改。碎块落水仍按 z < -1.5 判定，最外侧 0.1 m 墙体上的少量碎块会直接落水；
@@ -486,10 +486,9 @@ pirate-chief              Group     根，局部 (0, 0, 0)
 - wall 曾在兄弟项目侧独立迭代（提交 59c001b，v6 stone with mirrored sky puddles，版本 0.1.481）：出口改名
   `createHarborWall(skyReflection?: THREE.Texture | null)`、积水改 unlit 天空镜面 `ShaderMaterial`、积水 `castShadow = false`。
   **该版本已回流本仓库**（提交 1b09ab6），两侧几何与材质代码逐字一致，只差本仓库被删掉的头部注释。
-- 回流必须同时补齐浏览台的缺失依赖：浏览台没有天幕，`skyReflection` 传 `undefined` 会让积水采样空 sampler 变成纯黑。
-  为此新增 `viewer/sky-cube.ts`（6 面 64 × 64 程序化天空 cubemap，模块级缓存）并导出 `createWallWithPreviewSky()`。
-  必须包一层工厂而不能在 `viewer/assets.ts` 里写内联箭头函数：`viewer/build-viewer.mjs`:58 的注册表解析
-  只接受裸标识符 `create: <name>`，内联箭头会抛 `cannot parse asset entry`。
+- 回流不需要给浏览台补天空：浏览台没有天幕，`createHarborWall` 的 `skyReflection` 留空，积水在预览里呈近纯黑薄膜；
+  镜面效果只在兄弟项目出现（`battle-setup.ts`:585 传海面同款天空 cubemap）。
+  曾为浏览台写过一版程序化天空 cubemap（`viewer/sky-cube.ts` + 包装工厂），判定为多余，已删除。
 - 导出名两侧保持一致（都叫 `createHarborWall`），交付/回流都是纯拷贝，不需要改名适配。
 - 时间关系：兄弟项目 6 件文件 mtime 为 2026/11/20、wall 为 2026/11/23，均不早于本仓库对应资产最后改动日
   （cannon 11/18、pirate-ship 11/18、bombardier 11/19、ornithopter 11/19、boss 11/20、pirate_chief 11/20、wall 11/22）。
