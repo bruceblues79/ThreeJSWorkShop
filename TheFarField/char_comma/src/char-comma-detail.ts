@@ -13,6 +13,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * 新增 D-01 双肩带 ×2（D01_L/D01_R，各 4 段倒角盒 merge）、D-02 侧袋 ×2（D02_L/D02_R，袋体 + 袋口压边 merge）、
  * D-03 垂带 ×2（D03_L/D03_R，各 2 段倒角盒 merge）、D-05 水壶（D05_BODY/D05_CAP，椭圆柱）；新增件全用 leather，
  * 每件各自独立成 Mesh（PM 裁定 24），故 Mesh 数 24 → 32、draw call 32 ≤ 40。
+ * D6 补漏（PM 裁定 28，把 D-08 补齐到 32/32）：P09/P10 由 `addBox` 换 `addChamferedBox`、
+ * D05_BODY/D05_CAP 由 `CylinderGeometry` + 非等比 scale 换成带倒角的椭圆截面柱（`addChamferedEllipticCylinder`）；
+ * 尺寸/中心/材质/名字一律不变，bbox 与全部判据读数不变，tri 3532 → 3740。
  * 契约：单位米；脚底平面 y=0；角色面朝 +z；角色自身左侧 = +x；
  * 根节点 char_comma_detail，P01…P24 + D01/D02/D03/D05 共 32 个 Mesh 全部直接挂在根下，无嵌套、无骨骼、无动画。
  * 尺寸唯一来源：TheFarField/char_comma/docs/spec-block.md §3 形体盒表 + spec-detail.md §2.6/§2.7/§3.1。
@@ -374,6 +377,39 @@ function addChamferedCylinder(
 }
 
 /**
+ * D-08 椭圆截面柱倒角（D6 补漏，PM 裁定 28）：与 `addChamferedCylinder` 同构的 6 点车削剖面（圆半径取 1），
+ * 建好后按 x / z 做非等比缩放压成椭圆——倒角在截面上被等比压成椭圆倒角，
+ * 截面宽/厚与总高逐位不变（12 边、120 tri，端面仍是整圆 / 椭圆）。
+ * c = min(0.003, 半高 × 0.5, 0.5)：D05_CAP 半高 0.006 ⇒ c 恰为半高的一半（0.003），
+ * 上下倒角各占半高的一半、中间留一段等径侧壁，剖面不自交。
+ */
+function addChamferedEllipticCylinder(
+  root: THREE.Group,
+  name: string,
+  radiusX: number,
+  radiusZ: number,
+  height: number,
+  at: Vec3,
+  material: MaterialFamily,
+): THREE.Mesh {
+  const h = height / 2;
+  const c = Math.min(BEVEL_RADIUS, h * 0.5, 0.5);
+  const profile = [
+    new THREE.Vector2(0, -h),
+    new THREE.Vector2(1 - c, -h),
+    new THREE.Vector2(1, -h + c),
+    new THREE.Vector2(1, h - c),
+    new THREE.Vector2(1 - c, h),
+    new THREE.Vector2(0, h),
+  ];
+  const geometry = new THREE.LatheGeometry(profile, RADIAL_SEGMENTS);
+  geometry.scale(radiusX, 1, radiusZ);
+  const mesh = new THREE.Mesh(geometry, MATERIALS[material]);
+  root.add(finish(mesh, name, at));
+  return mesh;
+}
+
+/**
  * D-08 锥台件倒角（PM 裁定 22）：与 `addChamferedCylinder` 并列，上下半径可不同。
  * 车削剖面同样 6 点、12 边（120 tri），外半径与总高不变（只削棱不外扩），剪影极值点不动。
  * 倒角量沿用薄件钳制口径：c = min(0.003, min(rTop, rBottom, height/2) × 0.5)。
@@ -446,10 +482,10 @@ export function createCharCommaDetail(): THREE.Group {
   root.add(finish(p07, 'P07', [0, 0.8799, 0]));
   addChamferedBox(root, 'P08', [0.3596, 0.2793, 0.2405], [0, 0.7147, -0.0401], 'cloth');
 
-  // ---- 围巾（P09–P10）
-  addBox(root, 'P09', [0.4436, 0.0913, 0.2277], [-0.067, 1.2213, -0.005], 'scarf');
+  // ---- 围巾（P09–P10；D6：两件补 D-08 倒角，尺寸/中心/材质/名字不变）
+  addChamferedBox(root, 'P09', [0.4436, 0.0913, 0.2277], [-0.067, 1.2213, -0.005], 'scarf');
   // P10 第二轮收窄（docs/spec-block.md §10.2）：x 收到 [−0.1808, −0.0438]，Y 向与 z 位移不变
-  const p10 = addBox(root, 'P10', [0.137, 0.23, 0.073], [-0.1123, 1.0533, 0.075], 'scarf');
+  const p10 = addChamferedBox(root, 'P10', [0.137, 0.23, 0.073], [-0.1123, 1.0533, 0.075], 'scarf');
 
   // ---- 双臂（P11–P16）与手（P13/P16）：轴沿 x，右侧 +x、左侧 −x 各建一份；D3 六件加 D-08 倒角
   addChamferedCylinder(root, 'P11', 0.0365, 0.1862, 'x', [0.259, 1.1592, 0], 'wood');
@@ -580,7 +616,8 @@ export function createCharCommaDetail(): THREE.Group {
 
   /**
    * D-05 背包内胆（水壶，候选 B，§8 裁定 1）：x 中心 +0.17、z 中心 −0.2286；
-   * 椭圆截面 = `CylinderGeometry(1, 1, h, 12)` 后非等比 `scale`（x 半径 0.0218、z 半径 0.05285）。
+   * 椭圆截面 = 6 点车削剖面（圆半径 1）后非等比 `scale`（x 半径 0.0218、z 半径 0.05285）。
+   * D6 补漏：由 `CylinderGeometry` + scale 换成带 D-08 倒角的椭圆截面柱，截面宽/厚与总高逐位不变。
    * D05_BODY y 0.9547…1.0958、D05_CAP y 1.0958…1.1078（截面缩到 0.7 倍）；不建提环与瓶颈。
    */
   const D05_X = 0.17;
@@ -592,10 +629,15 @@ export function createCharCommaDetail(): THREE.Group {
     yRange: [number, number],
     radiusScale: number,
   ): void => {
-    const geometry = new THREE.CylinderGeometry(1, 1, yRange[1] - yRange[0], RADIAL_SEGMENTS);
-    geometry.scale(D05_RADIUS_X * radiusScale, 1, D05_RADIUS_Z * radiusScale);
-    const mesh = new THREE.Mesh(geometry, MATERIALS.leather);
-    root.add(finish(mesh, name, [D05_X, (yRange[0] + yRange[1]) / 2, D05_Z]));
+    addChamferedEllipticCylinder(
+      root,
+      name,
+      D05_RADIUS_X * radiusScale,
+      D05_RADIUS_Z * radiusScale,
+      yRange[1] - yRange[0],
+      [D05_X, (yRange[0] + yRange[1]) / 2, D05_Z],
+      'leather',
+    );
   };
   addBottlePart('D05_BODY', [0.9547, 1.0958], 1);
   addBottlePart('D05_CAP', [1.0958, 1.1078], 0.7);
