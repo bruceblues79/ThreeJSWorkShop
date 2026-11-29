@@ -3,6 +3,7 @@
 - 根目录是主工程：Vite + TypeScript + three.js（原生），入口 `index.html` + `src/main.ts`。
 - `viewer/`：项目级公用资产浏览台，全部资产共用一套灯光/相机/控制；资产在 `viewer/assets.ts` 注册，
   `npm run viewer:build` 生成自包含单文件 `viewer/preview.html`（可直接发手机预览）。
+  验收取图走正交通道：`?ortho=1&clean=1&view=front|side|back`（2048×1152、547.8 px/m，去 UI/阴影/展示盘）。
   `npm run viewer:build -- <id>` 为单资产构建，只打入选定 `id` 的模型代码；
   `viewer/preview.html` 是构建产物，已被 `.gitignore` 忽略，不入库。
 - `HarborDefender/`、`TheFarField/`：按目标项目划分的资产子目录，各自带 AGENTS.md，单位统一为米。
@@ -34,6 +35,7 @@
 | pirate-ship | HarborDefender | [pirate-ship-model.ts](HarborDefender/pirate-ship/src/pirate-ship-model.ts) | `createPirateShip()` | 0.5403 × 0.9975 × 1.3535 | 1076 | 3 | 完整 | 已交付 | 698d046 |
 | pirate-chief | HarborDefender | [pirate-chief-model.ts](HarborDefender/pirate_chief/src/pirate-chief-model.ts) | `createPirateChief()` | 0.4100 × 0.4330 × 0.4100 | 1340 | 2 | 完整 | 已交付 | 2a602aa |
 | char-comma | TheFarField | [char-comma-model.ts](TheFarField/char_comma/src/char-comma-model.ts) | `createCharComma()` | 1.803 × 1.802 × 0.485 | 25312 | 14 | 简略 | 未交付（无注入目标） | 67327ca |
+| char-comma-block | TheFarField | [char-comma-block.ts](TheFarField/char_comma/src/char-comma-block.ts) | `createCharCommaBlock()` | 1.4132 × 1.8000 × 0.5361 | 944 | 24 | 完整 | 未交付（无注入目标） | 215054f |
 
 - 「文档状态」只有完整 / 简略 / 缺失三档；char-comma 标简略：`TheFarField/AGENTS.md` 已有代码路径、导出、浏览台 id
   与实测尺寸/tri/draw call，缺材质清单、节点树、朝向约定。
