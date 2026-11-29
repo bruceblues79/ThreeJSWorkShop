@@ -44,6 +44,35 @@ function addBox(
   return mesh;
 }
 
+/**
+ * P01 头盘的锥台化（docs/spec-block.md §9.5 口径①）：正面为支点不动，背面按世界高度分段内收。
+ * 收缩系数只沿 z，y ≥ 1.44 不收缩，1.32–1.44 线性收到 0.698，1.32 以下保持 0.698。
+ * 局部 z = +0.1576 即正面（世界 −0.0191 + 0.1576 = +0.1385）。
+ */
+const P01_FRONT_Z = 0.1576;
+const P01_TAPER_TOP_Y = 1.44;
+const P01_TAPER_BOTTOM_Y = 1.32;
+const P01_TAPER_K_MIN = 0.698;
+
+function p01BackShrink(worldY: number): number {
+  if (worldY >= P01_TAPER_TOP_Y) return 1;
+  if (worldY >= P01_TAPER_BOTTOM_Y) {
+    return 1 - 0.302 * ((P01_TAPER_TOP_Y - worldY) / 0.12);
+  }
+  return P01_TAPER_K_MIN;
+}
+
+/** 逐顶点改 z：正面不动，背面按 k 向正面收。必须在 rotateX 与 scale.y 之后调用。 */
+function taperP01(geometry: THREE.BufferGeometry, centerY: number): void {
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < position.count; i += 1) {
+    const k = p01BackShrink(centerY + position.getY(i));
+    position.setZ(i, P01_FRONT_Z - (P01_FRONT_Z - position.getZ(i)) * k);
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+}
+
 /** 圆柱/圆台：h 沿烘焙后的轴；axis 为轴方向，烘焙进 geometry 而不是留在 mesh 上。 */
 function addCylinder(
   root: THREE.Group,
@@ -68,9 +97,11 @@ export function createCharCommaBlock(): THREE.Group {
   root.name = 'char_comma_block';
 
   // ---- 头与卷须（P01–P05）
-  // P01 头盘：圆柱轴烘焙到 z 后纵向压扁 0.814，近似椭圆盘（0.4619 宽 / 0.3761 高 / 0.3152 厚）
+  // P01 头盘：圆柱轴烘焙到 z 后纵向压扁 0.814，近似椭圆盘（0.4619 宽 / 0.3761 高）；
+  // 再把背面按高度分段内收 → 上半等厚 0.3152、下半斜收到 0.220（正面 z 不动）
   const p01 = addCylinder(root, 'P01', 0.23095, 0.23095, 0.3152, 'z', [-0.001, 1.4659, -0.0191], 'wood');
   p01.geometry.scale(1, 0.814, 1);
+  taperP01(p01.geometry, 1.4659);
   addCylinder(root, 'P02', 0.1077, 0.1077, 0.015, 'z', [0.02, 1.465, 0.146], 'wood');
   addBox(root, 'P03', [0.0365, 0.073, 0.0656], [0.084, 1.6795, -0.051], 'wood');
   addBox(root, 'P04', [0.1004, 0.0876, 0.0656], [0.0904, 1.7562, -0.051], 'wood');
