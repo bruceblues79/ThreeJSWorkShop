@@ -7,6 +7,7 @@ import { createBombardier } from '../HarborDefender/bombardier/src/bombardier-mo
 import { createBossIslewrath } from '../HarborDefender/boss_islewrath/src/boss-islewrath-model';
 import { createPirateChief } from '../HarborDefender/pirate_chief/src/pirate-chief-model';
 import { createCharComma } from '../TheFarField/char_comma/src/char-comma-model';
+import { createCharCommaBlock } from '../TheFarField/char_comma/src/char-comma-block';
 
 /**
  * 公用浏览台的资产注册表。
@@ -120,5 +121,16 @@ export const ASSETS: AssetEntry[] = [
     pitch: 0,
     pitchNode: 'char_comma',
     note: '总高 1.80 m · 面朝 -Z · 脚底 y=0<br />关节 head / shoulder / elbow / wrist / hip / knee / ankle',
+  },
+  {
+    id: 'char-comma-block',
+    label: '远方田野角色 comma block 首版',
+    create: createCharCommaBlock,
+    yawRange: 180,
+    pitchMin: 0,
+    pitchMax: 0,
+    pitch: 0,
+    pitchNode: 'char_comma_block',
+    note: '24 件基础几何体 · 按三视图量化规格 · 面朝 +Z · 脚底 y=0',
   },
 ];
