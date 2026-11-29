@@ -6,7 +6,7 @@
 ## 状态
 
 - **block 版 `char-comma-block`**：已验收并合入 main（PR #7）。944 tri / 24 draw call，1.4132 × 1.79995 × 0.5361 m，契约面朝 +Z、脚底 y=0。文档状态「完整」，交付「未交付（TheFarField 无注入目标）」。
-- **细化版**：W1 评估、W2 测量完成（`assess-detail.md`、`spec-detail.md` v1.1）；载体定新建，契约与结构裁定已写入（plan §1、`spec-detail.md` §8）；精度目标 A，实建 8 项结构（D-09 取消），B 待 A 通过后再议。
+- **细化版**：W1 评估、W2 测量、D0 骨架完成（`assess-detail.md`、`spec-detail.md` v1.3、`char-comma-detail.ts`）；D0 与 block 逐位一致（944 tri / 24 draws / 同 bbox），仅改根名与导出名；精度目标 A，实建 8 项结构（D-09 取消），B 待 A 通过后再议。
 
 ## 已定决策
 
@@ -30,5 +30,5 @@
 
 ## 下一包
 
-- **D0 载体骨架**：复制 block 为 `char-comma-detail.ts`（根 `char_comma_detail`、导出 `createCharCommaDetail`）+ `viewer/assets.ts` 注册 id `char-comma-detail`；验收＝构建通过、bbox 与 block 一致（±0.001）、24 件 / 4 材质族。随后 D1–D5 串行。
+- **D1 头族**：P01–P05 + D-06 唇边（径向 0.030）+ D-07 单环（r 0.1762）+ D-08；判据见 `spec-detail.md` §1 D1 与 §8，读数落 `accept-detail.md`。D2–D5 串行随后。
 - 细化任务的角色分工、五族分包、9 条结构清单与判据见 [plan-detail.md](plan-detail.md)。

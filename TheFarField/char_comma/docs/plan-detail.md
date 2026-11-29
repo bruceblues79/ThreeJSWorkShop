@@ -43,7 +43,7 @@ D-01…D-08 的量化尺寸已由 W2 写入 `spec-detail.md` v1.1，PM 裁定见
 | --- | --- | --- | --- | --- |
 | **W1** | 评估会话 | `docs/assess-detail.md`：现细版契约、bbox 异常归因、9 条结构现状、迭代/重建结论 | 五个问题全部有代码级证据；不许「可能」结案 | 未开始 |
 | **W2** | 分析会话（测量） | `docs/spec-detail.md` v1：每族判据、D-01…D-09 的量化尺寸、倒角半径与缝线宽度 | 无「未测」项阻塞建模；每条判据都有像素/代码出处 | 完成（v1.1，PM 裁定见 §8） |
-| **D0** | 建模会话 | 复制 block → `char-comma-detail.ts`（根 `char_comma_detail`、导出 `createCharCommaDetail`）+ 浏览台 id `char-comma-detail` 注册 | `npm run build` 通过；bbox 与 block 一致（±0.001）；24 件、4 材质族 | 未开始 |
+| **D0** | 建模会话 | 复制 block → `char-comma-detail.ts`（根 `char_comma_detail`、导出 `createCharCommaDetail`）+ 浏览台 id `char-comma-detail` 注册 | `npm run build` 通过；bbox 与 block 一致（±0.001）；24 件、4 材质族 | 完成（944 tri / 24 draws，bbox 与 block 逐位一致） |
 | **D1** | 建模会话 | 头族 P01–P05 + D-06 唇边 + D-07 内环 + D-08 | 该族判据全过、三视图自测落表 | 未开始 |
 | **D2** | 建模会话 | 躯干与裙 P06–P08 + D-04 皮带扣 + D-09 缝线 + D-08 | 同上 | 未开始 |
 | **D3** | 建模会话 | 臂手 P11–P16 + D-08（肘/腕环可强化） | 同上 | 未开始 |
