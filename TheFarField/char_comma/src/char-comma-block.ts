@@ -166,7 +166,6 @@ export function createCharCommaBlock(): THREE.Group {
   addBox(root, 'P09', [0.4436, 0.0913, 0.2277], [-0.067, 1.2213, -0.005], 'scarf');
   // P10 第二轮收窄（docs/spec-block.md §10.2）：x 收到 [−0.1808, −0.0438]，Y 向与 z 位移不变
   const p10 = addBox(root, 'P10', [0.137, 0.23, 0.073], [-0.1123, 1.0533, 0.075], 'scarf');
-  p10.rotation.x = THREE.MathUtils.degToRad(-10);
 
   // ---- 双臂（P11–P16）：圆柱轴沿 x，右侧 +x、左侧 −x 各建一份
   addCylinder(root, 'P11', 0.0365, 0.0365, 0.1862, 'x', [0.259, 1.1592, 0], 'wood');
