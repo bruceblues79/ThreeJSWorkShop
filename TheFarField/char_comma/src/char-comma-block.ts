@@ -5,7 +5,7 @@ import * as THREE from 'three';
  * 契约：单位米；脚底平面 y=0；角色面朝 +z；角色自身左侧 = +x；
  * 根节点 char_comma_block，P01…P24 共 24 个 Mesh 全部直接挂在根下，无嵌套、无骨骼、无动画。
  * 尺寸唯一来源：TheFarField/char_comma/docs/spec-block.md §3 形体盒表（24 行）。
- * 只用 BoxGeometry / CylinderGeometry(12 边) / SphereGeometry(12×8)；4 族纯色材质跨件共享。
+ * 只用 BoxGeometry / CylinderGeometry(12 边) / 自定义 BufferGeometry（P01 头盘）；4 族纯色材质跨件共享。
  */
 
 type Vec3 = [number, number, number];
@@ -45,32 +45,84 @@ function addBox(
 }
 
 /**
- * P01 头盘的锥台化（docs/spec-block.md §9.5 口径①）：正面为支点不动，背面按世界高度分段内收。
- * 收缩系数只沿 z，y ≥ 1.44 不收缩，1.32–1.44 线性收到 0.698，1.32 以下保持 0.698。
- * 局部 z = +0.1576 即正面（世界 −0.0191 + 0.1576 = +0.1385）。
+ * P01 头盘（docs/spec-block.md §10.1）：椭圆盘 + 背面沿 Y 连续单调内收。
+ * 正面 z=+0.1385 不动；背面 Y≥1.44 保持顶厚 0.3152，1.32–1.44 线性收到 0.220，Y≤1.32 保持底厚。
+ * 背面端盖按水平弦逐行建面（不用单中心三角扇），背面 z 只随 Y 变化，侧视每行都读到真实厚度。
  */
-const P01_FRONT_Z = 0.1576;
+const P01_CENTER: Vec3 = [-0.001, 1.4659, -0.0191];
+const P01_RADIUS_X = 0.23095; // 盘宽 0.4619
+const P01_RADIUS_Y = P01_RADIUS_X * 0.814; // 盘高 0.3761
+const P01_FRONT_Z = 0.1385; // 世界 z：正面
+const P01_BACK_Z_TOP = -0.1767; // 世界 z：顶厚 0.3152
+const P01_BACK_Z_BOTTOM = -0.0815; // 世界 z：底厚 0.220
 const P01_TAPER_TOP_Y = 1.44;
 const P01_TAPER_BOTTOM_Y = 1.32;
-const P01_TAPER_K_MIN = 0.698;
+const P01_VERTICAL_STEPS = 32;
 
-function p01BackShrink(worldY: number): number {
-  if (worldY >= P01_TAPER_TOP_Y) return 1;
-  if (worldY >= P01_TAPER_BOTTOM_Y) {
-    return 1 - 0.302 * ((P01_TAPER_TOP_Y - worldY) / 0.12);
-  }
-  return P01_TAPER_K_MIN;
+/** 背面世界 z：Y≥1.44 等厚，1.32–1.44 线性，Y≤1.32 保持底厚。 */
+function p01BackZ(worldY: number): number {
+  if (worldY >= P01_TAPER_TOP_Y) return P01_BACK_Z_TOP;
+  if (worldY <= P01_TAPER_BOTTOM_Y) return P01_BACK_Z_BOTTOM;
+  const t = (P01_TAPER_TOP_Y - worldY) / (P01_TAPER_TOP_Y - P01_TAPER_BOTTOM_Y);
+  return P01_BACK_Z_TOP + (P01_BACK_Z_BOTTOM - P01_BACK_Z_TOP) * t;
 }
 
-/** 逐顶点改 z：正面不动，背面按 k 向正面收。必须在 rotateX 与 scale.y 之后调用。 */
-function taperP01(geometry: THREE.BufferGeometry, centerY: number): void {
-  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < position.count; i += 1) {
-    const k = p01BackShrink(centerY + position.getY(i));
-    position.setZ(i, P01_FRONT_Z - (P01_FRONT_Z - position.getZ(i)) * k);
+/**
+ * 逐水平弦建椭圆盘：每行 4 个顶点（前左/前右/后左/后右），前后面各成条带、左右各成外壁。
+ * 行高按椭圆参数等角度取样（上下端更密），并强制插入两个锥台拐点，使拐点处无弦误差。
+ */
+function createP01Geometry(): THREE.BufferGeometry {
+  const topY = P01_CENTER[1] + P01_RADIUS_Y;
+  const bottomY = P01_CENTER[1] - P01_RADIUS_Y;
+  const sampled: number[] = [];
+  for (let i = 0; i <= P01_VERTICAL_STEPS; i += 1) {
+    sampled.push(P01_CENTER[1] + P01_RADIUS_Y * Math.cos((Math.PI * i) / P01_VERTICAL_STEPS));
   }
-  position.needsUpdate = true;
+  sampled.push(P01_TAPER_TOP_Y, P01_TAPER_BOTTOM_Y);
+
+  const rows: number[] = [];
+  for (const y of sampled.sort((a, b) => b - a)) {
+    if (y < bottomY - 1e-9 || y > topY + 1e-9) continue;
+    if (rows.length > 0 && Math.abs(rows[rows.length - 1] - y) < 1e-6) continue;
+    rows.push(y);
+  }
+
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const frontZ = P01_FRONT_Z - P01_CENTER[2];
+  for (const worldY of rows) {
+    const localY = worldY - P01_CENTER[1];
+    const halfWidth =
+      P01_RADIUS_X * Math.sqrt(Math.max(0, 1 - (localY / P01_RADIUS_Y) ** 2));
+    const backZ = p01BackZ(worldY) - P01_CENTER[2];
+    positions.push(
+      -halfWidth, localY, frontZ, // 前左
+      halfWidth, localY, frontZ, // 前右
+      -halfWidth, localY, backZ, // 后左
+      halfWidth, localY, backZ, // 后右
+    );
+  }
+
+  for (let i = 0; i < rows.length - 1; i += 1) {
+    const fl = i * 4;
+    const fr = fl + 1;
+    const bl = fl + 2;
+    const br = fl + 3;
+    const nl = fl + 4;
+    const nr = nl + 1;
+    const nbl = nl + 2;
+    const nbr = nl + 3;
+    indices.push(fl, nl, nr, fl, nr, fr); // 前面（+z）
+    indices.push(bl, br, nbr, bl, nbr, nbl); // 背面（−z）
+    indices.push(fl, bl, nbl, fl, nbl, nl); // 左外壁（−x）
+    indices.push(fr, nr, nbr, fr, nbr, br); // 右外壁（+x）
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  return geometry;
 }
 
 /** 圆柱/圆台：h 沿烘焙后的轴；axis 为轴方向，烘焙进 geometry 而不是留在 mesh 上。 */
@@ -97,11 +149,9 @@ export function createCharCommaBlock(): THREE.Group {
   root.name = 'char_comma_block';
 
   // ---- 头与卷须（P01–P05）
-  // P01 头盘：圆柱轴烘焙到 z 后纵向压扁 0.814，近似椭圆盘（0.4619 宽 / 0.3761 高）；
-  // 再把背面按高度分段内收 → 上半等厚 0.3152、下半斜收到 0.220（正面 z 不动）
-  const p01 = addCylinder(root, 'P01', 0.23095, 0.23095, 0.3152, 'z', [-0.001, 1.4659, -0.0191], 'wood');
-  p01.geometry.scale(1, 0.814, 1);
-  taperP01(p01.geometry, 1.4659);
+  // P01 头盘：椭圆盘（0.4619 宽 / 0.3761 高），背面沿 Y 连续内收（正面 z 不动）
+  const p01 = new THREE.Mesh(createP01Geometry(), MATERIALS.wood);
+  root.add(finish(p01, 'P01', P01_CENTER));
   addCylinder(root, 'P02', 0.1077, 0.1077, 0.015, 'z', [0.02, 1.465, 0.146], 'wood');
   addBox(root, 'P03', [0.0365, 0.073, 0.0656], [0.084, 1.6795, -0.051], 'wood');
   addBox(root, 'P04', [0.1004, 0.0876, 0.0656], [0.0904, 1.7562, -0.051], 'wood');
@@ -114,7 +164,8 @@ export function createCharCommaBlock(): THREE.Group {
 
   // ---- 围巾（P09–P10）
   addBox(root, 'P09', [0.4436, 0.0913, 0.2277], [-0.067, 1.2213, -0.005], 'scarf');
-  const p10 = addBox(root, 'P10', [0.2446, 0.23, 0.073], [-0.166, 1.0533, 0.075], 'scarf');
+  // P10 第二轮收窄（docs/spec-block.md §10.2）：x 收到 [−0.1808, −0.0438]，Y 向与 z 位移不变
+  const p10 = addBox(root, 'P10', [0.137, 0.23, 0.073], [-0.1123, 1.0533, 0.075], 'scarf');
   p10.rotation.x = THREE.MathUtils.degToRad(-10);
 
   // ---- 双臂（P11–P16）：圆柱轴沿 x，右侧 +x、左侧 −x 各建一份
