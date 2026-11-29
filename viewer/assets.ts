@@ -9,6 +9,7 @@ import { createPirateChief } from '../HarborDefender/pirate_chief/src/pirate-chi
 import { createCharComma } from '../TheFarField/char_comma/src/char-comma-model';
 import { createCharCommaBlock } from '../TheFarField/char_comma/src/char-comma-block';
 import { createCharCommaDetail } from '../TheFarField/char_comma/src/char-comma-detail';
+import { createCharCommaForm } from '../TheFarField/char_comma/src/char-comma-form';
 
 /**
  * 公用浏览台的资产注册表。
@@ -144,5 +145,16 @@ export const ASSETS: AssetEntry[] = [
     pitch: 0,
     pitchNode: 'char_comma_detail',
     note: 'D0 骨架 · 24 件 · 面朝 +Z · 脚底 y=0',
+  },
+  {
+    id: 'char-comma-form',
+    label: '远方田野角色 comma 形体版',
+    create: createCharCommaForm,
+    yawRange: 180,
+    pitchMin: 0,
+    pitchMax: 0,
+    pitch: 0,
+    pitchNode: 'char_comma_form',
+    note: 'F1 骨架 · 32 件 · 面朝 +Z · 脚底 y=0',
   },
 ];
