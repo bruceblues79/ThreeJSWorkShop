@@ -1,12 +1,12 @@
 # char_comma 台账
 
 > 只放「状态 / 已定决策 / 未决 / 下一包」四段；单条一行；读数进 `spec-*.md` 与 `accept-*.md`，不写这里。
-> 最后更新：2026-11-29，D3 臂手族收尾（2276 tri / 24 draws）与裁定 21。
+> 最后更新：2026-11-29，D4 腿脚族收尾（2628 tri / 24 draws）与裁定 22/23。
 
 ## 状态
 
 - **block 版 `char-comma-block`**：已验收并合入 main（PR #7）。944 tri / 24 draw call，1.4132 × 1.79995 × 0.5361 m，契约面朝 +Z、脚底 y=0。文档状态「完整」，交付「未交付（TheFarField 无注入目标）」。
-- **细化版**：W1 评估、W2 测量、D0 骨架、D1 头族、D2 躯干族、D3 臂手族完成（`assess-detail.md`、`spec-detail.md` v1.4、`char-comma-detail.ts`、`accept-detail.md`）；D3 后 **2276 tri / 24 draws**，bbox 与 block 逐位相同，D1/D2/D3 判据全过；精度目标 A，实建 8 项结构（D-09 取消），B 待 A 通过后再议。
+- **细化版**：W1 评估、W2 测量、D0 骨架、D1 头族、D2 躯干族、D3 臂手族、D4 腿脚族完成（`assess-detail.md`、`spec-detail.md` v1.4、`char-comma-detail.ts`、`accept-detail.md`）；D4 后 **2628 tri / 24 draws**，bbox 与 block 逐位相同，D1–D4 判据全过；精度目标 A，实建 8 项结构（D-09 取消），B 待 A 通过后再议。
 
 ## 已定决策
 
@@ -30,12 +30,15 @@
 - D-04 三件（结扣 + 2 垂尾）**merge 进 P07 的 geometry**，draw call 维持 24；薄板倒角钳制为 `min(0.003, 半尺寸×0.5)`，0.004 厚的件实得 0.001。
 - D1 的 `chamferedBoxGeometry` 大面/棱面按 Z 字序压入导致半数三角反向被剔除（D2 放大件暴露），已改环序；tri / bbox / 判据读数全不变。
 - D3 只做倒角，**不新增肘环/腕环**：肘/腕（±0.3523 / ±0.5093）是定位判据项而非待建结构，缩颈属新增结构（裁定 21）。
+- 锥台件（P17/P18/P20/P21）用新增 `addChamferedFrustum`（6 点剖面 / 12 段 / 120 tri），旧倒角 helper 一行不改（裁定 22）。
+- 正交通道有 **0.9° 俯角**（`maxPolarAngle = π·0.495`），竖直读数含 `z·sinθ` ≤3.4 px = 0.006 m；记为已知偏差、本轮不改 viewer，D1–D4 与 block 基线同偏差可互比（裁定 23）。
 
 ## 未决
 
 - 手指是否分件、是否建面部细节（角色本身无脸）。
+- 是否修正 viewer 正交通道的 0.9° 俯角并重取全部基线（一旦改就要重测 block r2 与 D1–D4），A1 时定。
 
 ## 下一包
 
-- **D4 腿脚**：P17–P22 + D-08（锥台件走 `addChamferedCylinder`，脚走 `addChamferedBox`）；判据见 `spec-detail.md` §1 D4，读数落 `accept-detail.md`「D4 自测」。D5 串行随后。
+- **D5 背包**：P23–P24 + D-01 双肩带 + D-02 侧袋 + D-03 垂带 + D-05 水壶 + D-08；判据见 `spec-detail.md` §1 D5，读数落 `accept-detail.md`「D5 自测」。P23/P24 中心 x 用 **−0.009**（裁定 10），D-05 取候选 B。
 - 细化任务的角色分工、五族分包、8 条结构清单与判据见 [plan-detail.md](plan-detail.md)。

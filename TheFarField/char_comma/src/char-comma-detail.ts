@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * P02/P03/P04/P05 加 D-08 倒角（0.003 m / 1 段 / 只削棱不外扩）。P09–P24 一个数值未改。
  * D2 只改躯干族 P06–P08：三件加 D-08 倒角、P07 并入 D-04 皮带扣（皮革结 + 2 垂尾，merge 进同一 geometry）。
  * D3 只改臂手族 P11–P16：六件换成 D-08 倒角（P11/P12/P14/P15 车削柱、P13/P16 倒角盒），尺寸/中心/轴向/材质逐位不变。
+ * D4 只改腿脚族 P17–P22：四件锥台换成 `addChamferedFrustum`（上下半径不同的车削锥台）、两脚换倒角盒，尺寸/中心/材质逐位不变。
  * 契约：单位米；脚底平面 y=0；角色面朝 +z；角色自身左侧 = +x；
  * 根节点 char_comma_detail，P01…P24 共 24 个 Mesh 全部直接挂在根下，无嵌套、无骨骼、无动画。
  * 尺寸唯一来源：TheFarField/char_comma/docs/spec-block.md §3 形体盒表 + spec-detail.md §2.6/§2.7/§3.1。
@@ -368,6 +369,39 @@ function addChamferedCylinder(
   return mesh;
 }
 
+/**
+ * D-08 锥台件倒角（PM 裁定 22）：与 `addChamferedCylinder` 并列，上下半径可不同。
+ * 车削剖面同样 6 点、12 边（120 tri），外半径与总高不变（只削棱不外扩），剪影极值点不动。
+ * 倒角量沿用薄件钳制口径：c = min(0.003, min(rTop, rBottom, height/2) × 0.5)。
+ */
+function addChamferedFrustum(
+  root: THREE.Group,
+  name: string,
+  radiusTop: number,
+  radiusBottom: number,
+  height: number,
+  axis: Axis,
+  at: Vec3,
+  material: MaterialFamily,
+): THREE.Mesh {
+  const h = height / 2;
+  const c = Math.min(BEVEL_RADIUS, Math.min(radiusTop, radiusBottom, h) * 0.5);
+  const profile = [
+    new THREE.Vector2(0, -h),
+    new THREE.Vector2(radiusBottom - c, -h),
+    new THREE.Vector2(radiusBottom, -h + c),
+    new THREE.Vector2(radiusTop, h - c),
+    new THREE.Vector2(radiusTop - c, h),
+    new THREE.Vector2(0, h),
+  ];
+  const geometry = new THREE.LatheGeometry(profile, RADIAL_SEGMENTS);
+  if (axis === 'x') geometry.rotateZ(Math.PI / 2);
+  else if (axis === 'z') geometry.rotateX(Math.PI / 2);
+  const mesh = new THREE.Mesh(geometry, MATERIALS[material]);
+  root.add(finish(mesh, name, at));
+  return mesh;
+}
+
 export function createCharCommaDetail(): THREE.Group {
   const root = new THREE.Group();
   root.name = 'char_comma_detail';
@@ -421,17 +455,17 @@ export function createCharCommaDetail(): THREE.Group {
   addChamferedCylinder(root, 'P15', 0.0365, 0.157, 'x', [-0.431, 1.1592, 0], 'wood');
   addChamferedBox(root, 'P16', [0.1972, 0.0767, 0.0767], [-0.608, 1.1592, 0], 'wood');
 
-  // ---- 双腿与双脚（P17–P22）：锥台绕 z 外张，小腿下缘落到脚顶
-  const p17 = addCylinder(root, 'P17', 0.04565, 0.0365, 0.1406, 'y', [0.1054, 0.5048, -0.0319], 'wood');
+  // ---- 双腿与双脚（P17–P22）：锥台绕 z 外张，小腿下缘落到脚顶；D4 六件加 D-08 倒角
+  const p17 = addChamferedFrustum(root, 'P17', 0.04565, 0.0365, 0.1406, 'y', [0.1054, 0.5048, -0.0319], 'wood');
   p17.rotation.z = THREE.MathUtils.degToRad(4.8);
-  const p18 = addCylinder(root, 'P18', 0.0365, 0.0301, 0.3542, 'y', [0.1241, 0.2574, -0.0319], 'wood');
+  const p18 = addChamferedFrustum(root, 'P18', 0.0365, 0.0301, 0.3542, 'y', [0.1241, 0.2574, -0.0319], 'wood');
   p18.rotation.z = THREE.MathUtils.degToRad(4.2);
-  addBox(root, 'P19', [0.1698, 0.0803, 0.2696], [0.1342, 0.0402, 0.0073], 'wood');
-  const p20 = addCylinder(root, 'P20', 0.04565, 0.0365, 0.1406, 'y', [-0.0904, 0.5048, -0.0319], 'wood');
+  addChamferedBox(root, 'P19', [0.1698, 0.0803, 0.2696], [0.1342, 0.0402, 0.0073], 'wood');
+  const p20 = addChamferedFrustum(root, 'P20', 0.04565, 0.0365, 0.1406, 'y', [-0.0904, 0.5048, -0.0319], 'wood');
   p20.rotation.z = THREE.MathUtils.degToRad(-4.8);
-  const p21 = addCylinder(root, 'P21', 0.0365, 0.0301, 0.3542, 'y', [-0.1027, 0.2574, -0.0319], 'wood');
+  const p21 = addChamferedFrustum(root, 'P21', 0.0365, 0.0301, 0.3542, 'y', [-0.1027, 0.2574, -0.0319], 'wood');
   p21.rotation.z = THREE.MathUtils.degToRad(-4.2);
-  addBox(root, 'P22', [0.1552, 0.0803, 0.2696], [-0.1305, 0.0402, 0.0073], 'wood');
+  addChamferedBox(root, 'P22', [0.1552, 0.0803, 0.2696], [-0.1305, 0.0402, 0.0073], 'wood');
 
   // ---- 背包与卷筒（P23–P24）
   addBox(root, 'P23', [0.3655, 0.4582, 0.2824], [0.019, 1.0018, -0.2414], 'leather');
