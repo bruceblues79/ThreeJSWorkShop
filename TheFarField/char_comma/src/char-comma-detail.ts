@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * D1 只改头族 P01–P05：P01 前面加 D-06 盘缘唇边 + D-07 盘心内环、P02 随内凹延长、
  * P02/P03/P04/P05 加 D-08 倒角（0.003 m / 1 段 / 只削棱不外扩）。P09–P24 一个数值未改。
  * D2 只改躯干族 P06–P08：三件加 D-08 倒角、P07 并入 D-04 皮带扣（皮革结 + 2 垂尾，merge 进同一 geometry）。
+ * D3 只改臂手族 P11–P16：六件换成 D-08 倒角（P11/P12/P14/P15 车削柱、P13/P16 倒角盒），尺寸/中心/轴向/材质逐位不变。
  * 契约：单位米；脚底平面 y=0；角色面朝 +z；角色自身左侧 = +x；
  * 根节点 char_comma_detail，P01…P24 共 24 个 Mesh 全部直接挂在根下，无嵌套、无骨骼、无动画。
  * 尺寸唯一来源：TheFarField/char_comma/docs/spec-block.md §3 形体盒表 + spec-detail.md §2.6/§2.7/§3.1。
@@ -412,13 +413,13 @@ export function createCharCommaDetail(): THREE.Group {
   // P10 第二轮收窄（docs/spec-block.md §10.2）：x 收到 [−0.1808, −0.0438]，Y 向与 z 位移不变
   const p10 = addBox(root, 'P10', [0.137, 0.23, 0.073], [-0.1123, 1.0533, 0.075], 'scarf');
 
-  // ---- 双臂（P11–P16）：圆柱轴沿 x，右侧 +x、左侧 −x 各建一份
-  addCylinder(root, 'P11', 0.0365, 0.0365, 0.1862, 'x', [0.259, 1.1592, 0], 'wood');
-  addCylinder(root, 'P12', 0.0365, 0.0365, 0.157, 'x', [0.431, 1.1592, 0], 'wood');
-  addBox(root, 'P13', [0.1972, 0.0767, 0.0767], [0.608, 1.1592, 0], 'wood');
-  addCylinder(root, 'P14', 0.0365, 0.0365, 0.1862, 'x', [-0.259, 1.1592, 0], 'wood');
-  addCylinder(root, 'P15', 0.0365, 0.0365, 0.157, 'x', [-0.431, 1.1592, 0], 'wood');
-  addBox(root, 'P16', [0.1972, 0.0767, 0.0767], [-0.608, 1.1592, 0], 'wood');
+  // ---- 双臂（P11–P16）与手（P13/P16）：轴沿 x，右侧 +x、左侧 −x 各建一份；D3 六件加 D-08 倒角
+  addChamferedCylinder(root, 'P11', 0.0365, 0.1862, 'x', [0.259, 1.1592, 0], 'wood');
+  addChamferedCylinder(root, 'P12', 0.0365, 0.157, 'x', [0.431, 1.1592, 0], 'wood');
+  addChamferedBox(root, 'P13', [0.1972, 0.0767, 0.0767], [0.608, 1.1592, 0], 'wood');
+  addChamferedCylinder(root, 'P14', 0.0365, 0.1862, 'x', [-0.259, 1.1592, 0], 'wood');
+  addChamferedCylinder(root, 'P15', 0.0365, 0.157, 'x', [-0.431, 1.1592, 0], 'wood');
+  addChamferedBox(root, 'P16', [0.1972, 0.0767, 0.0767], [-0.608, 1.1592, 0], 'wood');
 
   // ---- 双腿与双脚（P17–P22）：锥台绕 z 外张，小腿下缘落到脚顶
   const p17 = addCylinder(root, 'P17', 0.04565, 0.0365, 0.1406, 'y', [0.1054, 0.5048, -0.0319], 'wood');

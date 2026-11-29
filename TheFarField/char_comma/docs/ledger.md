@@ -1,12 +1,12 @@
 # char_comma 台账
 
 > 只放「状态 / 已定决策 / 未决 / 下一包」四段；单条一行；读数进 `spec-*.md` 与 `accept-*.md`，不写这里。
-> 最后更新：2026-11-29，D2 躯干族收尾（1924 tri / 24 draws）与四条 PM 裁定（17–20）。
+> 最后更新：2026-11-29，D3 臂手族收尾（2276 tri / 24 draws）与裁定 21。
 
 ## 状态
 
 - **block 版 `char-comma-block`**：已验收并合入 main（PR #7）。944 tri / 24 draw call，1.4132 × 1.79995 × 0.5361 m，契约面朝 +Z、脚底 y=0。文档状态「完整」，交付「未交付（TheFarField 无注入目标）」。
-- **细化版**：W1 评估、W2 测量、D0 骨架、D1 头族、D2 躯干族完成（`assess-detail.md`、`spec-detail.md` v1.4、`char-comma-detail.ts`、`accept-detail.md`）；D2 后 **1924 tri / 24 draws**，bbox 与 block 逐位相同，D1/D2 判据全过；精度目标 A，实建 8 项结构（D-09 取消），B 待 A 通过后再议。
+- **细化版**：W1 评估、W2 测量、D0 骨架、D1 头族、D2 躯干族、D3 臂手族完成（`assess-detail.md`、`spec-detail.md` v1.4、`char-comma-detail.ts`、`accept-detail.md`）；D3 后 **2276 tri / 24 draws**，bbox 与 block 逐位相同，D1/D2/D3 判据全过；精度目标 A，实建 8 项结构（D-09 取消），B 待 A 通过后再议。
 
 ## 已定决策
 
@@ -29,6 +29,7 @@
 - D-04 纵向取**行数口径**：中心 Y 0.8817 + 高 0.0566（= 0.8534…0.9100），上缘判据仍按 0.9090 ±0.010；0.8544/0.9090 只是首末行行中心。
 - D-04 三件（结扣 + 2 垂尾）**merge 进 P07 的 geometry**，draw call 维持 24；薄板倒角钳制为 `min(0.003, 半尺寸×0.5)`，0.004 厚的件实得 0.001。
 - D1 的 `chamferedBoxGeometry` 大面/棱面按 Z 字序压入导致半数三角反向被剔除（D2 放大件暴露），已改环序；tri / bbox / 判据读数全不变。
+- D3 只做倒角，**不新增肘环/腕环**：肘/腕（±0.3523 / ±0.5093）是定位判据项而非待建结构，缩颈属新增结构（裁定 21）。
 
 ## 未决
 
@@ -36,5 +37,5 @@
 
 ## 下一包
 
-- **D3 臂手**：P11–P16 + D-08（柱件走 `addChamferedCylinder`）；判据见 `spec-detail.md` §1 D3，读数落 `accept-detail.md`「D3 自测」。D4 / D5 串行随后。
+- **D4 腿脚**：P17–P22 + D-08（锥台件走 `addChamferedCylinder`，脚走 `addChamferedBox`）；判据见 `spec-detail.md` §1 D4，读数落 `accept-detail.md`「D4 自测」。D5 串行随后。
 - 细化任务的角色分工、五族分包、8 条结构清单与判据见 [plan-detail.md](plan-detail.md)。
