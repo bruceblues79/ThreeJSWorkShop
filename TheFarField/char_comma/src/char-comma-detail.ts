@@ -9,15 +9,19 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * D2 只改躯干族 P06–P08：三件加 D-08 倒角、P07 并入 D-04 皮带扣（皮革结 + 2 垂尾，merge 进同一 geometry）。
  * D3 只改臂手族 P11–P16：六件换成 D-08 倒角（P11/P12/P14/P15 车削柱、P13/P16 倒角盒），尺寸/中心/轴向/材质逐位不变。
  * D4 只改腿脚族 P17–P22：四件锥台换成 `addChamferedFrustum`（上下半径不同的车削锥台）、两脚换倒角盒，尺寸/中心/材质逐位不变。
+ * D5 只改背包族 P23–P24 并新增 8 件结构：P23/P24 中心 x 改 −0.009（spec-detail §8 裁定 10）+ 倒角；
+ * 新增 D-01 双肩带 ×2（D01_L/D01_R，各 4 段倒角盒 merge）、D-02 侧袋 ×2（D02_L/D02_R，袋体 + 袋口压边 merge）、
+ * D-03 垂带 ×2（D03_L/D03_R，各 2 段倒角盒 merge）、D-05 水壶（D05_BODY/D05_CAP，椭圆柱）；新增件全用 leather，
+ * 每件各自独立成 Mesh（PM 裁定 24），故 Mesh 数 24 → 32、draw call 32 ≤ 40。
  * 契约：单位米；脚底平面 y=0；角色面朝 +z；角色自身左侧 = +x；
- * 根节点 char_comma_detail，P01…P24 共 24 个 Mesh 全部直接挂在根下，无嵌套、无骨骼、无动画。
+ * 根节点 char_comma_detail，P01…P24 + D01/D02/D03/D05 共 32 个 Mesh 全部直接挂在根下，无嵌套、无骨骼、无动画。
  * 尺寸唯一来源：TheFarField/char_comma/docs/spec-block.md §3 形体盒表 + spec-detail.md §2.6/§2.7/§3.1。
  */
 
 type Vec3 = [number, number, number];
 type Axis = 'y' | 'x' | 'z';
 
-/** 4 个材质族各 1 个纯色实例，24 件共用；本轮只判轮廓与比例，不判配色。 */
+/** 4 个材质族各 1 个纯色实例，32 件共用；本轮只判轮廓与比例，不判配色。 */
 const MATERIALS = {
   wood: new THREE.MeshLambertMaterial({ color: 0x9a6f45 }),
   cloth: new THREE.MeshLambertMaterial({ color: 0x8f8f89 }),
@@ -467,9 +471,134 @@ export function createCharCommaDetail(): THREE.Group {
   p21.rotation.z = THREE.MathUtils.degToRad(-4.2);
   addChamferedBox(root, 'P22', [0.1552, 0.0803, 0.2696], [-0.1305, 0.0402, 0.0073], 'wood');
 
-  // ---- 背包与卷筒（P23–P24）
-  addBox(root, 'P23', [0.3655, 0.4582, 0.2824], [0.019, 1.0018, -0.2414], 'leather');
-  addCylinder(root, 'P24', 0.1011, 0.1011, 0.3655, 'x', [0.019, 1.1915, -0.2277], 'leather');
+  // ---- 背包与卷筒（P23–P24；D5：中心 x 由 +0.019 改 −0.009（§8 裁定 10）、两件加 D-08 倒角）
+  // 包体范围：x −0.19175…+0.17375、y 0.7727…1.2309、z −0.3826…−0.1002
+  addChamferedBox(root, 'P23', [0.3655, 0.4582, 0.2824], [-0.009, 1.0018, -0.2414], 'leather');
+  addChamferedCylinder(root, 'P24', 0.1011, 0.3655, 'x', [-0.009, 1.1915, -0.2277], 'leather');
+
+  // ---- D5 背包族新增结构：D-01/D-02/D-03/D-05 共 8 件，各自独立成 Mesh（PM 裁定 24）
+  // 同一 D-xx 内的段全部 merge 成一个 geometry，不为每段单开 Mesh。
+
+  /**
+   * D-01 双肩带（spec-detail §2.1 + §8 裁定 3/4/5）：带宽 0.0327（x 向）、带厚 0.008（法向）。
+   * 中心线 5 点折线（包顶 → 过肩 → 胸前末端）给出 4 个区间，每区间一个倒角盒，
+   * 绕 X 轴转 atan2(Δz, Δy) 后平移到区间中点；段内 x 取定点（包侧 / 过渡中点 / 胸前）。
+   * 「L」= 角色左侧 = +x，「R」= −x。
+   */
+  const D01_WIDTH = 0.0327;
+  const D01_THICK = 0.008;
+  const D01_PATH: [number, number][] = [
+    [1.2309, -0.2325], // P0 包顶（P23 顶 1.2309）
+    [1.262, -0.1002], // P1 包顶前沿 / 躯干背面
+    [1.2669, 0.02], // P2 过肩点（§2.1，裁定 4）
+    [1.1, 0.1042], // P3 胸前（躯干前缘 0.1002 + 带厚 0.004）
+    [0.931, 0.1042], // P4 胸前末端（§2.1「Y 0.931 ±0.011」）
+  ];
+  /** 4 个区间的 x 中心：段 0/1 用包侧、段 2 取两端中点、段 3 用胸前（裁定 5 分段线性过渡）。 */
+  const d01X = (packSide: number, chest: number): number[] => [
+    packSide,
+    packSide,
+    (packSide + chest) / 2,
+    chest,
+  ];
+  const buildStrap = (xs: number[]): THREE.BufferGeometry => {
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < D01_PATH.length - 1; i += 1) {
+      const [y0, z0] = D01_PATH[i];
+      const [y1, z1] = D01_PATH[i + 1];
+      const length = Math.hypot(y1 - y0, z1 - z0);
+      const part = chamferedBoxGeometry([D01_WIDTH, length, D01_THICK], BEVEL_RADIUS);
+      part.rotateX(Math.atan2(z1 - z0, y1 - y0));
+      part.translate(xs[i], (y0 + y1) / 2, (z0 + z1) / 2);
+      parts.push(part);
+    }
+    return mergeGeometries(parts) as THREE.BufferGeometry;
+  };
+  root.add(finish(new THREE.Mesh(buildStrap(d01X(0.069, 0.128)), MATERIALS.leather), 'D01_L', [0, 0, 0]));
+  root.add(finish(new THREE.Mesh(buildStrap(d01X(-0.103, -0.116)), MATERIALS.leather), 'D01_R', [0, 0, 0]));
+
+  /**
+   * D-02 侧袋（spec-detail §2.2 + §8 裁定 6/7）：袋体 + 袋口压边各一个倒角盒，merge 成单件；
+   * 不建翻盖。袋体 z −0.2969…−0.1676、y 0.7962…0.9547；压边 y 0.9401…0.9547，外侧再多凸 0.001。
+   * 外凸量：左袋 0.0436（24 px）、右袋 0.0109（6 px）。
+   */
+  const D02_Z: [number, number] = [-0.2969, -0.1676];
+  const D02_Y: [number, number] = [0.7962, 0.9547];
+  const D02_LIP_Y: [number, number] = [0.9401, 0.9547];
+  const pocketPart = (xRange: [number, number], yRange: [number, number]): THREE.BufferGeometry =>
+    chamferedBoxGeometry(
+      [xRange[1] - xRange[0], yRange[1] - yRange[0], D02_Z[1] - D02_Z[0]],
+      BEVEL_RADIUS,
+    ).translate(
+      (xRange[0] + xRange[1]) / 2,
+      (yRange[0] + yRange[1]) / 2,
+      (D02_Z[0] + D02_Z[1]) / 2,
+    );
+  const addSidePocket = (name: string, bodyX: [number, number], lipX: [number, number]): void => {
+    const geometry = mergeGeometries([
+      pocketPart(bodyX, D02_Y),
+      pocketPart(lipX, D02_LIP_Y),
+    ]) as THREE.BufferGeometry;
+    root.add(finish(new THREE.Mesh(geometry, MATERIALS.leather), name, [0, 0, 0]));
+  };
+  addSidePocket('D02_L', [0.17375, 0.21735], [0.17375, 0.21835]);
+  addSidePocket('D02_R', [-0.20265, -0.19175], [-0.20365, -0.19175]);
+
+  /**
+   * D-03 垂带（spec-detail §2.3）：带宽 0.0327、厚 0.004、x 中心 ±0.0859（两带中心距 0.1718）。
+   * 段 1 贴身竖直：y 0.95→0.87、z −0.3866…−0.3826（贴 P23 背面 −0.3826 外侧）；
+   * 段 2 斜向外下，绕 X 轴转到「段 1 下端中心 → 末端点」方向，平移使**远下后角**正好落在实测末端点
+   * (Y 0.8016, z −0.4318)——该角是整条带的最小 z（plan-detail §1 允许到 −0.432）。
+   */
+  const D03_WIDTH = 0.0327;
+  const D03_THICK = 0.004;
+  const D03_UPPER_END: [number, number] = [0.87, -0.3846]; // 段 1 下端中心
+  const D03_TIP: [number, number] = [0.8016, -0.4318]; // 末端（§2.3 实测端点）
+  const d03SegNear = (x: number): THREE.BufferGeometry =>
+    chamferedBoxGeometry([D03_WIDTH, 0.08, D03_THICK], BEVEL_RADIUS).translate(x, 0.91, -0.3846);
+  const d03SegOut = (x: number): THREE.BufferGeometry => {
+    const dy = D03_UPPER_END[0] - D03_TIP[0];
+    const dz = D03_UPPER_END[1] - D03_TIP[1];
+    const length = Math.hypot(dy, dz);
+    const theta = Math.atan2(dz, dy); // 局部 +Y 指向段 1（上、+z）
+    const halfLength = length / 2;
+    const halfThick = D03_THICK / 2;
+    // 中心 = 末端点 + 半长·方向 + 半厚·法向（法向 n = (−sinθ, cosθ)）
+    const cy = D03_TIP[0] + halfLength * Math.cos(theta) - halfThick * Math.sin(theta);
+    const cz = D03_TIP[1] + halfLength * Math.sin(theta) + halfThick * Math.cos(theta);
+    return chamferedBoxGeometry([D03_WIDTH, length, D03_THICK], BEVEL_RADIUS)
+      .rotateX(theta)
+      .translate(x, cy, cz);
+  };
+  for (const [name, x] of [
+    ['D03_L', 0.0859],
+    ['D03_R', -0.0859],
+  ] as [string, number][]) {
+    const geometry = mergeGeometries([d03SegNear(x), d03SegOut(x)]) as THREE.BufferGeometry;
+    root.add(finish(new THREE.Mesh(geometry, MATERIALS.leather), name, [0, 0, 0]));
+  }
+
+  /**
+   * D-05 背包内胆（水壶，候选 B，§8 裁定 1）：x 中心 +0.17、z 中心 −0.2286；
+   * 椭圆截面 = `CylinderGeometry(1, 1, h, 12)` 后非等比 `scale`（x 半径 0.0218、z 半径 0.05285）。
+   * D05_BODY y 0.9547…1.0958、D05_CAP y 1.0958…1.1078（截面缩到 0.7 倍）；不建提环与瓶颈。
+   */
+  const D05_X = 0.17;
+  const D05_Z = -0.2286;
+  const D05_RADIUS_X = 0.0218;
+  const D05_RADIUS_Z = 0.05285;
+  const addBottlePart = (
+    name: string,
+    yRange: [number, number],
+    radiusScale: number,
+  ): void => {
+    const geometry = new THREE.CylinderGeometry(1, 1, yRange[1] - yRange[0], RADIAL_SEGMENTS);
+    geometry.scale(D05_RADIUS_X * radiusScale, 1, D05_RADIUS_Z * radiusScale);
+    const mesh = new THREE.Mesh(geometry, MATERIALS.leather);
+    root.add(finish(mesh, name, [D05_X, (yRange[0] + yRange[1]) / 2, D05_Z]));
+  };
+  addBottlePart('D05_BODY', [0.9547, 1.0958], 1);
+  addBottlePart('D05_CAP', [1.0958, 1.1078], 0.7);
 
   return root;
 }
