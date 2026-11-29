@@ -1,12 +1,12 @@
 # char_comma 台账
 
 > 只放「状态 / 已定决策 / 未决 / 下一包」四段；单条一行；读数进 `spec-*.md` 与 `accept-*.md`，不写这里。
-> 最后更新：2026-11-29，D5 背包族收尾（3532 tri / 32 draws），建模五族完成，裁定 24–27。
+> 最后更新：2026-11-29，A1 验收通过 + D6 补漏收尾（3740 tri / 32 draws），detail 版 A 级完成。
 
 ## 状态
 
 - **block 版 `char-comma-block`**：已验收并合入 main（PR #7）。944 tri / 24 draw call，1.4132 × 1.79995 × 0.5361 m，契约面朝 +Z、脚底 y=0。文档状态「完整」，交付「未交付（TheFarField 无注入目标）」。
-- **细化版**：W1 评估、W2 测量、D0 骨架、D1–D5 五族建模全部完成（`assess-detail.md`、`spec-detail.md` v1.4、`char-comma-detail.ts`、`accept-detail.md`）；D5 后 **3532 tri / 32 draws / 4 材质 / 32 Mesh**，D1–D5 判据全过；精度目标 A，8 项结构全建（D-09 取消），B 待 A 通过后再议。bbox 由 D5 起不再与 block 相同：`size [1.4132, 1.79995, 0.584732]`、`min.z −0.431232`（§1 允许到 −0.432），`max.z / min.y / x` 仍同 block。
+- **细化版**：W1 评估、W2 测量、D0 骨架、D1–D5 五族建模、A1 独立验收（**通过**）、D6 补漏全部完成（`assess-detail.md`、`spec-detail.md` v1.4、`char-comma-detail.ts`、`accept-detail.md`、`accept-detail-a1.md`）；最终 **3740 tri / 32 draws / 4 材质 / 32 Mesh**，8 项结构全建（D-09 取消）、D-08 覆盖 32/32 件。bbox `size [1.4132, 1.79995, 0.584732]`、`min.z −0.431232`（§1 允许到 −0.432），`max.z / min.y / x` 仍同 block。
 
 ## 已定决策
 
@@ -35,6 +35,8 @@
 - D5 的 8 个新增件各自独立成 Mesh（`D01_L/R`、`D02_L/R`、`D03_L/R`、`D05_BODY/CAP`），draw call 32 ≤ 40（裁定 24）。
 - 背视 x 映射为 `x = (1024 − px)/547.8`，**与正视反号**（画面左 = +x），三处交叉证据见 spec-detail §8 裁定 25。
 - D-01 每根带 **4 段**（5 点折线 ⇒ 4 区间，176 tri/根）；D-03 末端取实测 −0.4312、不平移到 −0.4318（裁定 26/27）。
+- D-08 覆盖度按 A1 存疑补做（D6）：P09/P10 改倒角盒、D05 改用椭圆截面倒角柱，**D-08 覆盖 32/32**；A 级以补后版本为准（裁定 28）。
+- P10 **不加** spec §3 记的「绕 X −10°」：block 与 detail 代码历来都没有该旋转，补加会改围巾剪影与 z 极值（裁定 29）。
 
 ## 未决
 
@@ -44,5 +46,6 @@
 
 ## 下一包
 
-- **A1 独立验收**：五族判据逐项复测 + 8 条结构清单打勾 + 契约（32 Mesh / 4 材质 / 朝 +Z / 脚底 y=0）+ bbox + draw call ≤40 + 「存疑 ≤2」，结论另开 `docs/accept-detail.md` 的 A1 节（不得改代码）。
+- **A 级已收尾**：无待开建模包。剩余动作只有两项 —— ①用户授权后 push `feat/comma-detail` 并开 PR 合 main；
+  ②B 阶段（布料褶皱、卷须钩尖、围巾斜披毛边）待 PM 立项。
 - 细化任务的角色分工、五族分包、8 条结构清单与判据见 [plan-detail.md](plan-detail.md)。
