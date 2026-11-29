@@ -9,6 +9,13 @@
 - `HarborDefender/`、`TheFarField/`：按目标项目划分的资产子目录，各自带 AGENTS.md，单位统一为米。
 - 常用命令：`npm run dev` 起预览、`npm run build` 类型检查并打包、`npm run preview` 预览产物。
 
+# 台账约定
+
+- 进入多包迭代的资产，在 `<项目>/<资产>/docs/ledger.md` 维护台账并入库，只写四段：
+  **状态 / 已定决策 / 未决 / 下一包**；单条一行，不写读数、不写日期流水。
+- 读数进 `spec-*.md` 与 `accept-*.md`；过程进 commit message；台账只做状态与决策的单一事实源。
+- 台账在工作包收尾时更新，随该包最后一个提交入库；项目的 `AGENTS.md` 末尾必须有一行指向它。
+
 # 本地技能
 
 - `.skills/` 存放随仓库版本管理的技能；`.trae/` 整目录忽略，不放技能。
