@@ -31,6 +31,9 @@ pnpm-debug.log*
 # 本地验证截图（临时产物）
 .screenshots/
 
+# 参考图分析裁切（本地中间产物）
+TheFarField/char_comma/docs/crops/
+
 # 发布应用的本地标记文件
 .wbapp_*.genie
 
