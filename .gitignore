@@ -34,6 +34,9 @@ pnpm-debug.log*
 # 参考图分析裁切（本地中间产物）
 TheFarField/char_comma/docs/crops/
 
+# 正交三视角截图（本地验收产物）
+TheFarField/char_comma/docs/shots/
+
 # 发布应用的本地标记文件
 .wbapp_*.genie
 

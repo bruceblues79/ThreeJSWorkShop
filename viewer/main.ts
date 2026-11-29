@@ -6,10 +6,26 @@ import { ASSETS } from 'virtual:asset-registry';
 /**
  * 项目级公用浏览台。
  * URL 参数：?asset=<id>&view=iso|front|side&yaw=&pitch=&hud=0&plate=0
+ * 正交截图通道：?ortho=1&view=front|side|back&clean=1（默认不启用，不影响原有行为）
  * 新增资产只需在 assets.ts 注册，无需再写预览页。
  */
 
 const params = new URLSearchParams(location.search);
+
+/** 正交截图通道：锁定 2048×1152 画布与固定 px/m，供像素级比对。 */
+const ortho = params.get('ortho') === '1';
+const clean = params.get('clean') === '1';
+const SHOT_WIDTH = 2048;
+const SHOT_HEIGHT = 1152;
+const SHOT_PX_PER_METER = 547.8;
+const SHOT_TARGET = new THREE.Vector3(0, 0.9383, 0);
+const SHOT_DISTANCE = 8;
+const SHOT_DIRECTIONS: Record<string, THREE.Vector3> = {
+  front: new THREE.Vector3(0, 0, 1),
+  side: new THREE.Vector3(1, 0, 0),
+  back: new THREE.Vector3(0, 0, -1),
+};
+const shotView = params.get('view') ?? 'front';
 /** 单资产预览：构建时注入，带值时只加载该资产并隐藏切换按钮。 */
 const previewAsset = String(
   (globalThis as { __PREVIEW_ASSET__?: string }).__PREVIEW_ASSET__ ?? '',
@@ -27,14 +43,34 @@ const viewportHeight = () => app.clientHeight || innerHeight;
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(viewportWidth(), viewportHeight());
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !ortho;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 app.appendChild(renderer.domElement);
+if (ortho) {
+  renderer.setPixelRatio(1);
+  renderer.setSize(SHOT_WIDTH, SHOT_HEIGHT, false);
+}
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(38, viewportWidth() / viewportHeight(), 0.01, 40);
+const camera = ortho
+  ? new THREE.OrthographicCamera(
+      -SHOT_WIDTH / SHOT_PX_PER_METER / 2,
+      SHOT_WIDTH / SHOT_PX_PER_METER / 2,
+      SHOT_HEIGHT / SHOT_PX_PER_METER / 2,
+      -SHOT_HEIGHT / SHOT_PX_PER_METER / 2,
+      0.1,
+      100,
+    )
+  : new THREE.PerspectiveCamera(38, viewportWidth() / viewportHeight(), 0.01, 40);
+if (camera instanceof THREE.OrthographicCamera) {
+  const dir = SHOT_DIRECTIONS[shotView] ?? SHOT_DIRECTIONS.front;
+  camera.position.copy(SHOT_TARGET).addScaledVector(dir, SHOT_DISTANCE);
+  camera.lookAt(SHOT_TARGET);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -42,6 +78,18 @@ controls.dampingFactor = 0.08;
 controls.minDistance = 0.15;
 controls.maxDistance = 6;
 controls.maxPolarAngle = Math.PI * 0.495;
+if (ortho) {
+  // OrbitControls 每帧会把相机朝向重置到 target，正交通道必须先把 target 移到取景中心
+  controls.target.copy(SHOT_TARGET);
+  controls.update();
+}
+if (clean) {
+  controls.enabled = false;
+  controls.autoRotate = false;
+  document.querySelector('.card')?.remove();
+  document.querySelector('.bar')?.remove();
+  scene.background = new THREE.Color(0xffffff);
+}
 
 scene.add(new THREE.HemisphereLight(0xeaf1f7, 0x4a4136, 1.15));
 
@@ -93,6 +141,12 @@ stage.add(plate, plateRing);
 if (params.get('plate') === '0') stage.visible = false;
 scene.add(stage);
 
+// 正交截图通道下隐藏地面与展示盘，避免阴影/基座落进轮廓
+if (ortho) {
+  floor.visible = false;
+  stage.visible = false;
+}
+
 type Pose = { yaw: number; pitch: number };
 type Mounted = { entry: AssetEntry; root: THREE.Group; bounds: THREE.Box3 };
 
@@ -111,6 +165,7 @@ const pitchOut = document.getElementById('pitchOut');
 /** 让相机把当前资产完整框进画面，同时按资产尺寸调整展示盘与阴影相机。 */
 function frame() {
   if (!mounted) return;
+  if (!(camera instanceof THREE.PerspectiveCamera)) return;
   const { bounds } = mounted;
   const sphere = bounds.getBoundingSphere(new THREE.Sphere());
   const vFov = THREE.MathUtils.degToRad(camera.fov);
@@ -276,6 +331,15 @@ if (assetsBox) {
 const initial = assetList.find((entry) => entry.id === params.get('asset')) ?? assetList[0];
 mount(initial);
 
+if (ortho) {
+  (window as unknown as { __shot?: object }).__shot = {
+    pxPerMeter: SHOT_PX_PER_METER,
+    view: shotView,
+    width: SHOT_WIDTH,
+    height: SHOT_HEIGHT,
+  };
+}
+
 yawInput?.addEventListener('input', () => {
   pose.yaw = Number(yawInput.value);
   applyPose();
@@ -295,6 +359,8 @@ document.querySelectorAll<HTMLButtonElement>('.views button').forEach((btn) => {
 });
 
 function resize() {
+  if (ortho) return;
+  if (!(camera instanceof THREE.PerspectiveCamera)) return;
   const width = viewportWidth();
   const height = viewportHeight();
   camera.aspect = width / height;
