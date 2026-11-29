@@ -26,3 +26,4 @@
 ## 下一包
 
 - **W1 现状评估**：读 `char-comma-model.ts` 与三视图，判定「在细版上迭代」还是「以 block 契约为基线重建」，产出 `docs/assess-detail.md`。此包不写模型代码。
+- 细化任务的角色分工、五族分包、9 条结构清单与判据见 [plan-detail.md](plan-detail.md)。
