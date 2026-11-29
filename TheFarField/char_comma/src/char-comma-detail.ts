@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * TheFarField 角色原型 comma 的细化版载体。
  * 由 char-comma-block.ts 复制而来：24 件结构、4 材质族、层级与契约不变；
  * D1 只改头族 P01–P05：P01 前面加 D-06 盘缘唇边 + D-07 盘心内环、P02 随内凹延长、
- * P02/P03/P04/P05 加 D-08 倒角（0.003 m / 1 段 / 只削棱不外扩）。P06–P24 一个数值未改。
+ * P02/P03/P04/P05 加 D-08 倒角（0.003 m / 1 段 / 只削棱不外扩）。P09–P24 一个数值未改。
+ * D2 只改躯干族 P06–P08：三件加 D-08 倒角、P07 并入 D-04 皮带扣（皮革结 + 2 垂尾，merge 进同一 geometry）。
  * 契约：单位米；脚底平面 y=0；角色面朝 +z；角色自身左侧 = +x；
  * 根节点 char_comma_detail，P01…P24 共 24 个 Mesh 全部直接挂在根下，无嵌套、无骨骼、无动画。
  * 尺寸唯一来源：TheFarField/char_comma/docs/spec-block.md §3 形体盒表 + spec-detail.md §2.6/§2.7/§3.1。
@@ -55,12 +57,14 @@ function addBox(
  */
 function chamferedBoxGeometry(size: Vec3, chamfer: number): THREE.BufferGeometry {
   const h: Vec3 = [size[0] / 2, size[1] / 2, size[2] / 2];
-  const c = chamfer;
+  // 薄板（如 D-04 的 0.004 m 皮革片，半厚 0.002 < 0.003）按 0.003 倒角会自交，
+  // 此时 c 收到最短半轴的一半；三轴极值仍是 ±h，bbox 与剪影不变。
+  const c = Math.min(chamfer, h[0] * 0.5, h[1] * 0.5, h[2] * 0.5);
   const signs = [-1, 1];
   const positions: number[] = [];
   const indices: number[] = [];
 
-  /** 压入一个凸面（顶点顺序无关），按「法向朝外」自动纠正绕序；盒心即原点。 */
+  /** 压入一个凸面：四边形须按环序传入（非 Z 字序），函数再按「法向朝外」纠正绕序；盒心即原点。 */
   const pushFace = (verts: Vec3[]): void => {
     const a = new THREE.Vector3(...verts[0]);
     const b = new THREE.Vector3(...verts[1]);
@@ -75,33 +79,32 @@ function chamferedBoxGeometry(size: Vec3, chamfer: number): THREE.BufferGeometry
     for (let i = 1; i < ordered.length - 1; i += 1) indices.push(base, base + i, base + i + 1);
   };
 
-  // 6 个大面：一个轴取满尺寸，另两轴收到 ±(h − c)
+  // 6 个大面：一个轴取满尺寸，另两轴收到 ±(h − c)。
+  // 四角必须按环序压入（Z 字序会让扇三角化出两个反向三角形，其中一个被背面剔除、面上留洞）。
+  const quad: [number, number][] = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
   for (let a = 0; a < 3; a += 1) {
     const b = (a + 1) % 3;
     const d = (a + 2) % 3;
     for (const sa of signs) {
       const verts: Vec3[] = [];
-      for (const sb of signs) {
-        for (const sd of signs) {
-          const v: Vec3 = [0, 0, 0];
-          v[a] = sa * h[a];
-          v[b] = sb * (h[b] - c);
-          v[d] = sd * (h[d] - c);
-          verts.push(v);
-        }
+      for (const [sb, sd] of quad) {
+        const v: Vec3 = [0, 0, 0];
+        v[a] = sa * h[a];
+        v[b] = sb * (h[b] - c);
+        v[d] = sd * (h[d] - c);
+        verts.push(v);
       }
       pushFace(verts);
     }
   }
 
-  // 12 条棱的倒角面：两条满尺寸边之间，沿第三轴各取两端
+  // 12 条棱的倒角面：两条满尺寸边之间，沿第三轴各取两端（同样按环序：A(−k) → B(−k) → B(+k) → A(+k)）
   for (let a = 0; a < 3; a += 1) {
     for (let b = a + 1; b < 3; b += 1) {
       const k = 3 - a - b;
       for (const sa of signs) {
         for (const sb of signs) {
-          const verts: Vec3[] = [];
-          for (const sk of signs) {
+          const edge = (sk: number): [Vec3, Vec3] => {
             const onA: Vec3 = [0, 0, 0];
             onA[a] = sa * h[a];
             onA[b] = sb * (h[b] - c);
@@ -110,9 +113,11 @@ function chamferedBoxGeometry(size: Vec3, chamfer: number): THREE.BufferGeometry
             onB[a] = sa * (h[a] - c);
             onB[b] = sb * h[b];
             onB[k] = sk * (h[k] - c);
-            verts.push(onA, onB);
-          }
-          pushFace(verts);
+            return [onA, onB];
+          };
+          const [aLow, bLow] = edge(-1);
+          const [aHigh, bHigh] = edge(1);
+          pushFace([aLow, bLow, bHigh, aHigh]);
         }
       }
     }
@@ -376,10 +381,31 @@ export function createCharCommaDetail(): THREE.Group {
   addChamferedBox(root, 'P04', [0.1004, 0.0876, 0.0656], [0.0904, 1.7562, -0.051], 'wood');
   addChamferedCylinder(root, 'P05', 0.04655, 0.073, 'y', [-0.01, 1.2505, 0], 'wood');
 
-  // ---- 躯干与裙（P06–P08）
-  addBox(root, 'P06', [0.3615, 0.3268, 0.2004], [0, 1.0689, 0], 'cloth');
-  addBox(root, 'P07', [0.3323, 0.0511, 0.2004], [0, 0.8799, 0], 'leather');
-  addBox(root, 'P08', [0.3596, 0.2793, 0.2405], [0, 0.7147, -0.0401], 'cloth');
+  // ---- 躯干与裙（P06–P08；D2：三件加 D-08 倒角，P07 并入 D-04 皮带扣）
+  addChamferedBox(root, 'P06', [0.3615, 0.3268, 0.2004], [0, 1.0689, 0], 'cloth');
+  /**
+   * D-04 皮带扣（docs/spec-detail.md §2.4 + §8 裁定 8 + PM 裁定 17）：皮革结 + 2 条垂尾，
+   * 按结扣自身绝对极值建（不按「相对带体越出量」建），三件全部 merge 进 P07 的 geometry。
+   * 世界坐标极值（±0.0001 m）：
+   * 结扣 X −0.1607…−0.0438 / Y 0.8544…0.9090 / Z 0.1000…0.1040；
+   * 垂尾 1（x 负侧）X −0.1296…−0.1077 / Y 0.8069…0.8544 / Z 0.0804…0.0844；
+   * 垂尾 2（x 正侧）X +0.0657…+0.0949 / Y 0.7777…0.8544 / Z 0.0804…0.0844。
+   * 尺寸/中心（相对 P07 中心 [0, 0.8799, 0]）：结扣 [0.1169, 0.0566, 0.004] @ [−0.10225, 0.0018, 0.1020]。
+   */
+  const D04_PIECES: { size: Vec3; at: Vec3 }[] = [
+    { size: [0.1169, 0.0566, 0.004], at: [-0.10225, 0.0018, 0.102] },
+    { size: [0.0219, 0.0475, 0.004], at: [-0.11865, -0.04925, 0.0824] },
+    { size: [0.0292, 0.0767, 0.004], at: [0.0803, -0.06385, 0.0824] },
+  ];
+  const p07Parts = [chamferedBoxGeometry([0.3323, 0.0511, 0.2004], BEVEL_RADIUS)];
+  for (const piece of D04_PIECES) {
+    const part = chamferedBoxGeometry(piece.size, BEVEL_RADIUS);
+    part.translate(piece.at[0], piece.at[1], piece.at[2]);
+    p07Parts.push(part);
+  }
+  const p07 = new THREE.Mesh(mergeGeometries(p07Parts) as THREE.BufferGeometry, MATERIALS.leather);
+  root.add(finish(p07, 'P07', [0, 0.8799, 0]));
+  addChamferedBox(root, 'P08', [0.3596, 0.2793, 0.2405], [0, 0.7147, -0.0401], 'cloth');
 
   // ---- 围巾（P09–P10）
   addBox(root, 'P09', [0.4436, 0.0913, 0.2277], [-0.067, 1.2213, -0.005], 'scarf');
