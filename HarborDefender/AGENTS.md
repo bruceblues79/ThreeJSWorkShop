@@ -103,9 +103,12 @@ cannon                     Group
 盒体 3.4 × 0.5 × 0.4 m，放置于 `(0, 0.55, -1.3)`（`battle-setup.ts`），墙顶 y = 0.8、临海面 z = -1.5、
 陆地侧 z = -1.1，无城垛、无护墙。本仓库资产补齐乱石墙身、临海垛口护墙与墙顶碎石，不含炮、基座盘与海面。
 
-- 代码：`HarborDefender/wall/src/wall-model.ts`，`createWall()` 返回 `THREE.Group`。
+- 代码：`HarborDefender/wall/src/wall-model.ts`，`createHarborWall(skyReflection?: THREE.Texture | null)` 返回 `THREE.Group`。
+  浏览台直接注册 `createHarborWall`、不传 `skyReflection`（浏览台没有天幕，也不为它造天空）；镜面反射只在兄弟项目里出现。
 - 浏览台：`?asset=wall`，资产 id `wall`。
-- 实测包围盒：3.017 × 0.713 × 0.522 m（含战损削角与碎石）；墙身本体 3.006 × 0.500 × 0.524。
+- 实测包围盒：3.018 × 0.713 × 0.522 m（含战损削角与碎石）；墙身本体 3.006 × 0.500 × 0.524。
+  取数：2026-11-28 `npm run viewer:build -- wall` 后 headless Chrome 访问 `?asset=wall&hud=1`，读读数面板。
+  此前文档记 3.017，该数字最后一次写入是提交 f681043（v5 建档），其后 2e51139 改模型时未重测，以本次实测为准。
   原点仍在墙身中心，墙顶局部 y = +0.25（放置 0.55 后世界 0.8）；三个炮位安装盘（半径 0.23）内 90 个顶点 y 全为 0.2500，绝对水平。
 - 墙长按反馈从 3.4 缩到 3.0（原游戏墙太长）；兄弟项目 `WALL_WIDTH = 3.4` 不用改，墙左右各短 0.2 m 仅为视觉变化，
   不影响炮位、停船带、海面与碎块判定。
@@ -118,21 +121,28 @@ cannon                     Group
   两端台阶式削低（只动陆侧墙顶，z < -0.08 的垛体压住区不削）、陆侧墙顶两处啃口、临海面三处平底凿痕。
   6 座垛体各 3 行顶面，顶行按 32 mm 块整块削低 0.02–0.095 m、次行轻微错位。
 - 碎石：6 块大块低模碎石（二十面体 20 tri/块，约 0.14–0.22 m 宽）散在墙顶两端，合并进 `wall-stone`；不做沙包。
-- 节点：`wall` → `wall-stone`（墙身 + 垛体 + 碎石合并）、`wall-puddle`（墙顶 4 处积水合并）；
+- 节点：`wall` → `wall-stone`（墙身 + 垛体 + 碎石合并）、`wall-puddle`（墙顶 3 处积水合并，源码 `puddleSpots` 3 条）；
   无 `gun_rotate` / `muzzle` / `hit_core`。
 - 材质：1 个 `MeshStandardMaterial`（`wall-stone`），颜色贴图 1024 乱石砌墙，粗糙度/金属度与法线为 512，
   `roughnessMap` 与 `metalnessMap` 共用 G=roughness、B=metalness 贴图，基色纯白。
   石墙为 6 × 6 抖动 Voronoi 单元（约 14% 单元并给邻居形成大石），缝宽 8 px 即灰缝，贴图无缝平铺，UV 1.6 次/m；
   颜色贴图叠加低频积垢，竖向流痕只留稀疏几道。无苔藓；法线强度 4.0，石棱明暗更重，砖块更凸。
-  另有 1 个 `wall-puddle` 材质：深色 0x1d2426、roughness 0.05、metalness 0、透明 0.9，无贴图；
+  另有 1 个 `wall-puddle` 材质：v6 起改为 `ShaderMaterial` 的 unlit 天空镜面——顶点用 `mat3(modelMatrix)` 保留世界空间法线，
+  片元 `reflect` 后 `textureCube(uSkyCube, …)` 采样天空，手动 `linearToSRGB` 编码，按掠射角以 `mix(0.6, 1.0, pow(1 - ndv, 2))`
+  调镜面权重，`uOpacity` 0.92；无贴图槽（天空由外部 cubemap 传入），`castShadow = false`（否则会在石面上压出一圈脏影）。
+  v5 及以前是 `MeshStandardMaterial`（0x1d2426 / roughness 0.05 / opacity 0.9）。
   水膜三角面须朝 +Y（绕序反过来会被背面剔除，预览里直接看不见）。
 - 积水：墙顶 +Y 面 3 片 14 边不规则薄水膜（每片 14 tri），左右不对称，局部 y = +0.251（高墙顶 1 mm），
   中心 xz = (0.372, -0.078)、(0.98, -0.15)、(-0.98, -0.155)，尺寸 0.18–0.21 × 0.11–0.12 m；
   已避开炮位安装盘（±0.75/0，半径 0.23）、陆侧墙顶啃口（x = ±0.37 且 z > 0.12）与两端碎石堆。
-- 渲染成本：实测 1546 tri / 2 Mesh = 2 draw call / 2 材质 / 3 张贴图（碎石 120 tri、积水 42 tri）。
+  不传 `skyReflection` 时积水采样空 sampler，按实现呈近纯黑薄膜（未做像素级确认）；兄弟项目在 `battle-setup.ts` 传入海面同款天空 cubemap。
+- 渲染成本：实测 1546 tri / 2 Mesh = 2 draw call / 2 材质 / 3 张贴图（碎石 120 tri、积水 42 tri；3 张贴图全在 `wall-stone`，
+  积水采样的是外部 cubemap，不占材质贴图槽）。取数同尺寸一项。
 - 兼容：兄弟项目常量不用改。碎块落水仍按 z < -1.5 判定，最外侧 0.1 m 墙体上的少量碎块会直接落水；
   boss 扫射瞄准 y = 1.05 仍在垛口（1.02）之上。
 - 墙顶必须保持绝对水平：战损只削两端陆侧墙顶与陆侧啃口，三个炮位安装盘半径 0.23 内的墙顶顶点保持 y = +0.25 不变。
+- 交付现状：兄弟项目 v6（提交 59c001b）已回流本仓库（提交 1b09ab6），两侧同名文件现在只差头部注释（本仓库按要求删除），
+  几何与材质代码逐字一致；差异明细见「交付与注入（实测）」第 2 节。
 
 ## 海盗轰炸机（bombardier）
 
@@ -439,6 +449,64 @@ pirate-chief              Group     根，局部 (0, 0, 0)
 - `hit_core` 固定 (0, 0.215, 0)，不随包围盒变化；`hp_blood` 在帽顶 (0, 0.45, 0)。
 - 无 `lift`、无枢轴子节点：浏览台 pitch 写在根 `pirate-chief.rotation.x`（−15…15°），yaw 写在根 `rotation.y`。
 - 单件为独立头颅，不含躯干；挂载时以坐垫平面（y≈0）作为承接面。
+
+## 交付与注入（实测）
+
+取数方式（2026-11-28）：对本仓库 7 个 `model.ts` 与兄弟项目
+`C:\Users\bruce\Documents\WebProjects\HarborDefender\src\scene-assets\*.scene-asset.ts` 逐件算 SHA256，
+再用 `git diff --no-index` 做行级比对；挂载事实取自兄弟项目 `src/battle-setup.ts` 的源码行号。
+
+### 1 交付方式
+
+- 交付形态是**拷贝**，不是路径引用：本仓库 `<资产>/src/<name>-model.ts` 覆盖到兄弟项目
+  `src/scene-assets/<映射名>.scene-asset.ts`。兄弟项目所有 import 都指向自身 `./scene-assets/*.js`，
+  没有跨仓库相对路径，也没有 symlink。
+- 文件名映射（本仓库 → 兄弟项目）：cannon → `cannon.scene-asset.ts`；wall → `harbor-wall.scene-asset.ts`；
+  boss_islewrath → `boss-islewrath.scene-asset.ts`；pirate_chief → `pirate-chief.scene-asset.ts`；
+  bombardier / ornithopter / pirate-ship 同名加 `.scene-asset` 后缀。
+- 导入写法带 `.js` 后缀（`battle-setup.ts`:54-65），符合兄弟项目的 ESM 约定。
+- 交付包含一次兄弟项目侧的提交：7 件资产在兄弟项目仓库各有自己的提交（见下表末列），不是一次性批量提交。
+- 交付后本仓库再改模型不会自动同步；重交付 = 重新覆盖 + 兄弟项目侧提交，字节数与下表会再次变化。
+
+### 2 逐件核对（本仓库 vs 兄弟项目，2026-11-28）
+
+| 资产 | 本仓库字节 | 兄弟项目字节 | 行级差异 | 结论 | 兄弟项目落库提交 |
+| --- | --- | --- | --- | --- | --- |
+| cannon | 22797 | 22797 | 0 | SHA256 完全相同 | c737602 2026-11-19 |
+| pirate-ship | 38106 | 38106 | 0 | SHA256 完全相同 | c737602 2026-11-19 |
+| bombardier | 37519 | 37553 | +4 / −3 | 仅文件头注释 | b2a0969 2026-11-19 |
+| ornithopter | 34403 | 34562 | +3 / −1 | 仅文件头注释 | 3d15107 2026-11-19 |
+| boss_islewrath | 31261 | 31340 | +2 / −1 | 仅文件头注释 | 669423a 2026-11-20 |
+| pirate_chief | 21176 | 21255 | +2 / −1 | 仅文件头注释 | 669423a 2026-11-20 |
+| wall | 20784 | 21679 | −13 / 0 | 仅缺头部注释（本仓库按要求删除），几何与材质代码逐字一致 | 59c001b 2026-11-22 |
+
+- 注释类差异的固定内容：兄弟项目侧把「对齐兄弟项目 xxx.glb」「兄弟项目 8 rad/s」「保持兄弟项目 barY = 0.479」
+  这类本仓库口径改写成兄弟项目自身口径（`PROP 8 rad/s`、`健康条 barY 沿用该高度`、`level-wave-system 硬依赖`），
+  并统一加一行「与海盗船、轰炸机一致：loading 阶段在代码中构建，不再固化 GLB」。几何与材质代码零差异。
+- wall 曾在兄弟项目侧独立迭代（提交 59c001b，v6 stone with mirrored sky puddles，版本 0.1.481）：出口改名
+  `createHarborWall(skyReflection?: THREE.Texture | null)`、积水改 unlit 天空镜面 `ShaderMaterial`、积水 `castShadow = false`。
+  **该版本已回流本仓库**（提交 1b09ab6），两侧几何与材质代码逐字一致，只差本仓库被删掉的头部注释。
+- 回流不需要给浏览台补天空：浏览台没有天幕，`createHarborWall` 的 `skyReflection` 留空，积水在预览里呈近纯黑薄膜；
+  镜面效果只在兄弟项目出现（`battle-setup.ts`:585 传海面同款天空 cubemap）。
+  曾为浏览台写过一版程序化天空 cubemap（`viewer/sky-cube.ts` + 包装工厂），判定为多余，已删除。
+- 导出名两侧保持一致（都叫 `createHarborWall`），交付/回流都是纯拷贝，不需要改名适配。
+- 时间关系：兄弟项目 6 件文件 mtime 为 2026/11/20、wall 为 2026/11/23，均不早于本仓库对应资产最后改动日
+  （cannon 11/18、pirate-ship 11/18、bombardier 11/19、ornithopter 11/19、boss 11/20、pirate_chief 11/20、wall 11/22）。
+
+### 3 挂载契约（兄弟项目侧）
+
+- 7 件全部在 `startBattle` 的加载流程里构建：loading 面板先呈现一帧、再停 `LOADING_MIN_MS` 之后统一调用工厂
+  （`battle-setup.ts`:580-593），canvas/three 侧一次构建原型，其余实例均为克隆。
+- 攻击方：原型交给 `LevelWaveSystem.setUnitPrototype('pirate-ship' | 'ornithopter' | 'bombardier' | 'boss_islewrath', proto)`
+  （:615-618），船长走 `setChiefPrototype(chiefProto)`（:619）。
+- 城墙：`bakeWallFaceMottle` 后 `position.set(0, 0.55, WALL_CENTER_Z)`（:622-623）；挂载时统一 `receiveShadow = true`，
+  `castShadow` 除 `wall-puddle` 外全开（:626-632）。
+- 守方加农炮：`decorateCombatPrototype(cannonProto, 0, -0.2)`（:644）只在缺 `muzzle` / `hit_core` 时补建（:141-160）；
+  本仓库 v2 模型已自带这两个节点，该步对现有资产是兜底，三座 clone 自动继承。
+- 命名契约由运行时 `getObjectByName` 强制，改名即断：`gun_rotate`（`cannon-aim-system.ts`:100、
+  `cannon-recoil-system.ts`:43、`level-wave-system.ts`:94）、`muzzle`（`cannon-fire-system.ts`:98、`pirate-fire-system.ts`:89）、
+  `hit_core`（`pirate-fire-system.ts`:99）、`hp_blood`（`boss-chief-system.ts`:149）。
+- 未交付：`char_comma`（TheFarField）无注入目标，本机 `C:\Users\bruce\Documents\WebProjects` 下不存在 TheFarField 项目。
 
 ## 与既有描述的出入
 
