@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 
 /**
- * TheFarField 角色原型 comma 的细化版载体（D0 骨架）。
- * 复制自 char-comma-block.ts，几何未改：24 件结构、4 材质族、层级与全部数值与 block 版一致。
+ * TheFarField 角色原型 comma 的细化版载体。
+ * 由 char-comma-block.ts 复制而来：24 件结构、4 材质族、层级与契约不变；
+ * D1 只改头族 P01–P05：P01 前面加 D-06 盘缘唇边 + D-07 盘心内环、P02 随内凹延长、
+ * P02/P03/P04/P05 加 D-08 倒角（0.003 m / 1 段 / 只削棱不外扩）。P06–P24 一个数值未改。
  * 契约：单位米；脚底平面 y=0；角色面朝 +z；角色自身左侧 = +x；
  * 根节点 char_comma_detail，P01…P24 共 24 个 Mesh 全部直接挂在根下，无嵌套、无骨骼、无动画。
- * 尺寸唯一来源：TheFarField/char_comma/docs/spec-block.md §3 形体盒表（24 行）。
- * 只用 BoxGeometry / CylinderGeometry(12 边) / 自定义 BufferGeometry（P01 头盘）；4 族纯色材质跨件共享。
+ * 尺寸唯一来源：TheFarField/char_comma/docs/spec-block.md §3 形体盒表 + spec-detail.md §2.6/§2.7/§3.1。
  */
 
 type Vec3 = [number, number, number];
@@ -23,6 +24,9 @@ const MATERIALS = {
 type MaterialFamily = keyof typeof MATERIALS;
 
 const RADIAL_SEGMENTS = 12;
+
+/** D-08 倒角：统一 0.003 m、1 段、只削棱不外扩（spec-detail.md §3.1 / §8 裁定 11）。 */
+const BEVEL_RADIUS = 0.003;
 
 function finish(mesh: THREE.Mesh, name: string, at: Vec3): THREE.Mesh {
   mesh.name = name;
@@ -46,19 +50,144 @@ function addBox(
 }
 
 /**
- * P01 头盘（docs/spec-block.md §10.1）：椭圆盘 + 背面沿 Y 连续单调内收。
- * 正面 z=+0.1385 不动；背面 Y≥1.44 保持顶厚 0.3152，1.32–1.44 线性收到 0.220，Y≤1.32 保持底厚。
- * 背面端盖按水平弦逐行建面（不用单中心三角扇），背面 z 只随 Y 变化，侧视每行都读到真实厚度。
+ * D-08 倒角盒：6 个大面 + 12 条棱的倒角面 + 8 个角（共 44 tri），几何烘焙进同一 Mesh。
+ * 只削棱不外扩：三个轴向的极值仍是 ±h，bbox 与未倒角版本逐位相同。
+ */
+function chamferedBoxGeometry(size: Vec3, chamfer: number): THREE.BufferGeometry {
+  const h: Vec3 = [size[0] / 2, size[1] / 2, size[2] / 2];
+  const c = chamfer;
+  const signs = [-1, 1];
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  /** 压入一个凸面（顶点顺序无关），按「法向朝外」自动纠正绕序；盒心即原点。 */
+  const pushFace = (verts: Vec3[]): void => {
+    const a = new THREE.Vector3(...verts[0]);
+    const b = new THREE.Vector3(...verts[1]);
+    const d = new THREE.Vector3(...verts[2]);
+    const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a));
+    const centroid = new THREE.Vector3();
+    for (const v of verts) centroid.add(new THREE.Vector3(v[0], v[1], v[2]));
+    centroid.divideScalar(verts.length);
+    const ordered = normal.dot(centroid) < 0 ? [...verts].reverse() : verts;
+    const base = positions.length / 3;
+    for (const v of ordered) positions.push(v[0], v[1], v[2]);
+    for (let i = 1; i < ordered.length - 1; i += 1) indices.push(base, base + i, base + i + 1);
+  };
+
+  // 6 个大面：一个轴取满尺寸，另两轴收到 ±(h − c)
+  for (let a = 0; a < 3; a += 1) {
+    const b = (a + 1) % 3;
+    const d = (a + 2) % 3;
+    for (const sa of signs) {
+      const verts: Vec3[] = [];
+      for (const sb of signs) {
+        for (const sd of signs) {
+          const v: Vec3 = [0, 0, 0];
+          v[a] = sa * h[a];
+          v[b] = sb * (h[b] - c);
+          v[d] = sd * (h[d] - c);
+          verts.push(v);
+        }
+      }
+      pushFace(verts);
+    }
+  }
+
+  // 12 条棱的倒角面：两条满尺寸边之间，沿第三轴各取两端
+  for (let a = 0; a < 3; a += 1) {
+    for (let b = a + 1; b < 3; b += 1) {
+      const k = 3 - a - b;
+      for (const sa of signs) {
+        for (const sb of signs) {
+          const verts: Vec3[] = [];
+          for (const sk of signs) {
+            const onA: Vec3 = [0, 0, 0];
+            onA[a] = sa * h[a];
+            onA[b] = sb * (h[b] - c);
+            onA[k] = sk * (h[k] - c);
+            const onB: Vec3 = [0, 0, 0];
+            onB[a] = sa * (h[a] - c);
+            onB[b] = sb * h[b];
+            onB[k] = sk * (h[k] - c);
+            verts.push(onA, onB);
+          }
+          pushFace(verts);
+        }
+      }
+    }
+  }
+
+  // 8 个角
+  for (const s0 of signs) {
+    for (const s1 of signs) {
+      for (const s2 of signs) {
+        const v0: Vec3 = [s0 * h[0], s1 * (h[1] - c), s2 * (h[2] - c)];
+        const v1: Vec3 = [s0 * (h[0] - c), s1 * h[1], s2 * (h[2] - c)];
+        const v2: Vec3 = [s0 * (h[0] - c), s1 * (h[1] - c), s2 * h[2]];
+        pushFace([v0, v1, v2]);
+      }
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** D-08 倒角盒件（外轮廓尺寸取未倒角原值，圆角向内收）。 */
+function addChamferedBox(
+  root: THREE.Group,
+  name: string,
+  size: Vec3,
+  at: Vec3,
+  material: MaterialFamily,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(chamferedBoxGeometry(size, BEVEL_RADIUS), MATERIALS[material]);
+  root.add(finish(mesh, name, at));
+  return mesh;
+}
+
+/**
+ * P01 头盘（docs/spec-block.md §10.1 + docs/spec-detail.md §2.6/§2.7）：
+ * 椭圆盘 + 背面沿 Y 连续单调内收；正面按 ρ（椭圆归一化半径）分环做 D-06 唇边与 D-07 内环。
+ * 背面 z 只随 Y 变化，侧视每行读到真实厚度；正面外缘 z=+0.1385 不动，唇边斜面内缘降到 +0.1285。
  */
 const P01_CENTER: Vec3 = [-0.001, 1.4659, -0.0191];
 const P01_RADIUS_X = 0.23095; // 盘宽 0.4619
 const P01_RADIUS_Y = P01_RADIUS_X * 0.814; // 盘高 0.3761
-const P01_FRONT_Z = 0.1385; // 世界 z：正面
+const P01_FRONT_Z = 0.1385; // 世界 z：正面外缘（不动）
 const P01_BACK_Z_TOP = -0.1767; // 世界 z：顶厚 0.3152
 const P01_BACK_Z_BOTTOM = -0.0815; // 世界 z：底厚 0.220
 const P01_TAPER_TOP_Y = 1.44;
 const P01_TAPER_BOTTOM_Y = 1.32;
 const P01_VERTICAL_STEPS = 32;
+
+/** D-06 唇边：径向宽 0.030（ρ = 1 − 0.030 / 0.23095 = 0.8701），径向外缘 → 内缘连续斜降 0.010。 */
+const P01_LIP_RHO = 0.8701;
+/** 唇边内侧的盘面 z（= 正面 − 0.010）。 */
+const P01_FACE_Z = P01_FRONT_Z - 0.010;
+
+/** D-07 单环凹槽：中心 r 0.1762、线宽 0.0128、槽深 0.004（槽底 z = 0.1245）。 */
+const P01_GROOVE_RHO_OUTER = 0.7906; // r 0.1826
+const P01_GROOVE_RHO_CENTER = 0.7629; // r 0.1762
+const P01_GROOVE_RHO_INNER = 0.7352; // r 0.1698
+const P01_GROOVE_Z = 0.1245;
+
+/**
+ * 正面环剖面，由外向内：外缘 → 唇边斜面 → 盘面 → 槽外斜坡 → 槽心 → 槽内斜坡。
+ * 唇边是单一斜面环带：ρ 1.0000 / z +0.1385 斜降到 ρ 0.8701 / z +0.1285，
+ * 斜面法向与盘面不同，正交正视里整条 0.030 m（16.4 px）自带明暗；外缘 z 不向 +z 外凸。
+ */
+const P01_FRONT_RINGS: { rho: number; z: number }[] = [
+  { rho: 1, z: P01_FRONT_Z },
+  { rho: P01_LIP_RHO, z: P01_FACE_Z },
+  { rho: P01_GROOVE_RHO_OUTER, z: P01_FACE_Z },
+  { rho: P01_GROOVE_RHO_CENTER, z: P01_GROOVE_Z },
+  { rho: P01_GROOVE_RHO_INNER, z: P01_FACE_Z },
+];
 
 /** 背面世界 z：Y≥1.44 等厚，1.32–1.44 线性，Y≤1.32 保持底厚。 */
 function p01BackZ(worldY: number): number {
@@ -69,8 +198,9 @@ function p01BackZ(worldY: number): number {
 }
 
 /**
- * 逐水平弦建椭圆盘：每行 4 个顶点（前左/前右/后左/后右），前后面各成条带、左右各成外壁。
- * 行高按椭圆参数等角度取样（上下端更密），并强制插入两个锥台拐点，使拐点处无弦误差。
+ * 逐水平弦建椭圆盘：背面与左右外壁沿用 block 的「每行 4 顶点、前后各成条带」做法；
+ * 正面改成按 ρ 分环的车削面（每环顶点 = 外缘顶点的等比缩放，仍是同一族椭圆上的点，无 T 型裂缝）。
+ * 环带各自独立顶点，使唇边台阶与槽壁的法向不被相邻面平均，正视里才能读到清晰的台阶/凹槽线。
  */
 function createP01Geometry(): THREE.BufferGeometry {
   const topY = P01_CENTER[1] + P01_RADIUS_Y;
@@ -91,6 +221,8 @@ function createP01Geometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];
   const frontZ = P01_FRONT_Z - P01_CENTER[2];
+
+  // ---- 背面 + 左右外壁
   for (const worldY of rows) {
     const localY = worldY - P01_CENTER[1];
     const halfWidth =
@@ -113,10 +245,65 @@ function createP01Geometry(): THREE.BufferGeometry {
     const nr = nl + 1;
     const nbl = nl + 2;
     const nbr = nl + 3;
-    indices.push(fl, nl, nr, fl, nr, fr); // 前面（+z）
     indices.push(bl, br, nbr, bl, nbr, nbl); // 背面（−z）
     indices.push(fl, bl, nbl, fl, nbl, nl); // 左外壁（−x）
     indices.push(fr, nr, nbr, fr, nbr, br); // 右外壁（+x）
+  }
+
+  // ---- 正面：按 ρ 分环
+  const rowCount = rows.length;
+  const theta = rows.map((worldY) =>
+    Math.acos(Math.min(1, Math.max(-1, (worldY - P01_CENTER[1]) / P01_RADIUS_Y))),
+  );
+  /** 第 i 行的 ρ 环点：x = ρ·rx·sinθ、y = ρ·ry·cosθ（ρ=1 时与外缘顶点逐位重合）。 */
+  const ringX = (rho: number, i: number): number => rho * P01_RADIUS_X * Math.sin(theta[i]);
+  const ringY = (rho: number, i: number): number => rho * P01_RADIUS_Y * Math.cos(theta[i]);
+
+  for (let r = 0; r < P01_FRONT_RINGS.length - 1; r += 1) {
+    const outer = P01_FRONT_RINGS[r];
+    const inner = P01_FRONT_RINGS[r + 1];
+    const base = positions.length / 3;
+    const oz = outer.z - P01_CENTER[2];
+    const iz = inner.z - P01_CENTER[2];
+    for (let i = 0; i < rowCount; i += 1) {
+      const ox = ringX(outer.rho, i);
+      const oy = ringY(outer.rho, i);
+      const ix = ringX(inner.rho, i);
+      const iy = ringY(inner.rho, i);
+      positions.push(-ox, oy, oz, ox, oy, oz, -ix, iy, iz, ix, iy, iz);
+    }
+    for (let i = 0; i < rowCount - 1; i += 1) {
+      const oL = base + i * 4;
+      const oR = oL + 1;
+      const iL = oL + 2;
+      const iR = oL + 3;
+      const nOL = oL + 4;
+      const nOR = oL + 5;
+      const nIL = oL + 6;
+      const nIR = oL + 7;
+      indices.push(oR, iR, nIR, oR, nIR, nOR); // 右半
+      indices.push(oL, nOL, nIL, oL, nIL, iL); // 左半
+    }
+  }
+
+  // ---- 正面盘心：最内环 → 单点心扇形（环点按椭圆一周排序，避开重合的上下极点）
+  {
+    const rho = P01_FRONT_RINGS[P01_FRONT_RINGS.length - 1].rho;
+    const z = P01_FRONT_RINGS[P01_FRONT_RINGS.length - 1].z - P01_CENTER[2];
+    const base = positions.length / 3;
+    const loop: number[] = [];
+    for (let i = 0; i < rowCount; i += 1) {
+      positions.push(-ringX(rho, i), ringY(rho, i), z);
+      loop.push(base + loop.length);
+    }
+    for (let i = rowCount - 2; i >= 1; i -= 1) {
+      positions.push(ringX(rho, i), ringY(rho, i), z);
+      loop.push(base + loop.length);
+    }
+    const center = positions.length / 3;
+    positions.push(0, 0, z);
+    for (let k = 0; k < loop.length - 1; k += 1) indices.push(center, loop[k], loop[k + 1]);
+    indices.push(center, loop[loop.length - 1], loop[0]);
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -145,18 +332,49 @@ function addCylinder(
   return mesh;
 }
 
+/**
+ * D-08 柱件倒角：车削剖面上下各 1 段 0.003 倒角，外半径与总高不变（12 边、120 tri）。
+ * 剖面含两个轴上点，端面仍是整圆，正/侧/背视剪影的极值点不动。
+ */
+function addChamferedCylinder(
+  root: THREE.Group,
+  name: string,
+  radius: number,
+  height: number,
+  axis: Axis,
+  at: Vec3,
+  material: MaterialFamily,
+): THREE.Mesh {
+  const h = height / 2;
+  const profile = [
+    new THREE.Vector2(0, -h),
+    new THREE.Vector2(radius - BEVEL_RADIUS, -h),
+    new THREE.Vector2(radius, -h + BEVEL_RADIUS),
+    new THREE.Vector2(radius, h - BEVEL_RADIUS),
+    new THREE.Vector2(radius - BEVEL_RADIUS, h),
+    new THREE.Vector2(0, h),
+  ];
+  const geometry = new THREE.LatheGeometry(profile, RADIAL_SEGMENTS);
+  if (axis === 'x') geometry.rotateZ(Math.PI / 2);
+  else if (axis === 'z') geometry.rotateX(Math.PI / 2);
+  const mesh = new THREE.Mesh(geometry, MATERIALS[material]);
+  root.add(finish(mesh, name, at));
+  return mesh;
+}
+
 export function createCharCommaDetail(): THREE.Group {
   const root = new THREE.Group();
   root.name = 'char_comma_detail';
 
-  // ---- 头与卷须（P01–P05）
-  // P01 头盘：椭圆盘（0.4619 宽 / 0.3761 高），背面沿 Y 连续内收（正面 z 不动）
+  // ---- 头与卷须（P01–P05；D1：D-06 唇边 + D-07 内环 + D-08 倒角）
+  // P01 头盘：椭圆盘（0.4619 宽 / 0.3761 高），背面沿 Y 连续内收，正面按 ρ 分环做唇边与内环
   const p01 = new THREE.Mesh(createP01Geometry(), MATERIALS.wood);
   root.add(finish(p01, 'P01', P01_CENTER));
-  addCylinder(root, 'P02', 0.1077, 0.1077, 0.015, 'z', [0.02, 1.465, 0.146], 'wood');
-  addBox(root, 'P03', [0.0365, 0.073, 0.0656], [0.084, 1.6795, -0.051], 'wood');
-  addBox(root, 'P04', [0.1004, 0.0876, 0.0656], [0.0904, 1.7562, -0.051], 'wood');
-  addCylinder(root, 'P05', 0.04655, 0.04655, 0.073, 'y', [-0.01, 1.2505, 0], 'wood');
+  // P02 盘心凸台：正面 +0.1535 与直径 0.2154 不动，后端随盘面内凹延长到 +0.1285（height 0.025 / 中心 0.141）
+  addChamferedCylinder(root, 'P02', 0.1077, 0.025, 'z', [0.02, 1.465, 0.141], 'wood');
+  addChamferedBox(root, 'P03', [0.0365, 0.073, 0.0656], [0.084, 1.6795, -0.051], 'wood');
+  addChamferedBox(root, 'P04', [0.1004, 0.0876, 0.0656], [0.0904, 1.7562, -0.051], 'wood');
+  addChamferedCylinder(root, 'P05', 0.04655, 0.073, 'y', [-0.01, 1.2505, 0], 'wood');
 
   // ---- 躯干与裙（P06–P08）
   addBox(root, 'P06', [0.3615, 0.3268, 0.2004], [0, 1.0689, 0], 'cloth');
