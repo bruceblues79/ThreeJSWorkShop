@@ -15,6 +15,24 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * b/cz 行 430→500）、行 500（a/cx 行 430→540）、行 570（行 560→580），P08 行 660（行 640→680，640 的 b 取表内
  * 插值 0.1057）；P08 底环取行 775 且与行 760 同截面（平下摆不再外张）。其余 30 件一行未动，
  * 仍 32 Mesh / 4 材质 / 无嵌套；D-08 对这两件按「截面自带圆角」计（裁定 12）。
+ * 本文件改动（F3，双臂与双腿）：只动 8 件 —— P11/P12/P14/P15（双臂）与 P17/P18/P20/P21（双腿），
+ * 全部换成「锥形段 + 缩颈 + 球节头」的连续车削剖面（新增 helper `addLimbSegment`，12 边、120–192 tri/件），
+ * 关节形态按 spec-form §8.1 裁定 3 取「缩颈 + 球节头」、**不建外凸箍**；关节位置按裁定 4 逐侧实测、不做对称化。
+ * 参考目标（spec-form §2.2 实测）：肘 +0.3405 / −0.3523、腕 +0.5112 / −0.5221（掌根遮挡，裁定 18）、
+ * 膝 0.4272 / 0.4126、踝 0.0840；环径 36–37 / 30 / 39 / 26–27 px，颈长 6–9 / 9–11 / 13–15 / 7 px。
+ * 上臂按 43 px 加粗（r 0.0393，改前 0.0365）、前臂仍 40 px（r 0.0365）；臂轴仍 y = 1.1592（C10，裁定 17），
+ * 臂柱顶行因此落在 433–434，与参考 436 差 ≤3 px，记已知偏差、不判。
+ * 双腿把横向错台消化掉：两段轴线都过缩颈最窄行的实测中心（左 +0.1096 / 右 −0.0950），
+ * 大腿髋端 50 / 52 px（左 / 右，对应参考 y=775 行两腿宽度）、膝前收到 46 px，小腿中段 45.5 px、靠近踝 32 / 31 px
+ * （渲染读 34 / 33 px）。
+ * 渲染复测（wrap.html?view=front，2048×1152，547.8 px/m，y=(1090−py)/547.8）：肘 +0.3396 径 36 颈 7 ΔD−8 /
+ * −0.3541 径 38 颈 6 ΔD−6；腕 +0.5066 径 30 颈 9 ΔD−10 / −0.5084 径 30 颈 9 ΔD−10；膝 0.4272 径 39 颈 14 ΔD−7.5 /
+ * 0.4126 径 39 颈 15 ΔD−8；踝 0.0858 径 28 颈 7 ΔD−7 / 0.0858 径 29 颈 7 ΔD−5。
+ * 几何半径：上臂 0.0393、前臂 0.0365、肘颈 0.03285/0.03337、腕颈 0.02556、膝颈 0.03377、踝颈 0.02282/0.02373
+ * （下肢轴斜置 3–4°，环面投影与 AA 边缘使渲染读数比几何大 1–3 px，故几何值按渲染反推）。
+ * P13/P16（手）与 P19/P22（脚）一个数值未动（F4 才动）；其余 24 件一行未改。
+ * D-08：这 8 件只在埋进躯干 / 裙 / 脚的一端保留 0.003 倒角，关节端与平接端不叠（可见处无外露锐棱），
+ * 理由与裁定 12 对 P06/P08 的处置同理。
  * 契约：单位米；脚底平面 y=0；角色面朝 +z；角色自身左侧 = +x；
  * 根节点 char_comma_form，P01…P24 + D01/D02/D03/D05 共 32 个 Mesh 全部直接挂在根下，无嵌套、无骨骼、无动画；
  * 4 个材质族（wood / cloth / leather / scarf）跨件共享实例，不得新增材质实例。
@@ -443,6 +461,50 @@ function addChamferedFrustum(
 }
 
 /**
+ * F3 四肢段（plan-form §3「锥形段 + 关节环」/ spec-form §8.1 裁定 3「缩颈 + 球节头」，不建外凸箍）：
+ * 沿轴连续车削，剖面是 [距 p0 的轴向长度, 半径] 的递增折线，半径 0 的点收在轴上（该端是圆盘面）。
+ * 轴从 p0 到 p1（同一 z）；`rotation.z = atan2(−dx, dy)` 把局部 +Y 转到 p0→p1 方向
+ * （Rz(θ) 把 +Y 映射成 (−sinθ, cosθ)，故取 −dx）。
+ * 缩颈＝相邻两段在该处同半径平封相接，剖面在那里收到最小半径，所以「环径」就是剖面折点的 2r。
+ * D-08 倒角只加在**埋进躯干 / 裙 / 脚**的一端；关节端不倒角 —— 关节两段同半径相接，
+ * 再削 0.003 会把缩颈直径再削 6 px，环径判据（±10%）直接破。
+ */
+function addLimbSegment(
+  root: THREE.Group,
+  name: string,
+  p0: [number, number],
+  p1: [number, number],
+  z: number,
+  body: [number, number][],
+  chamferStart: boolean,
+  chamferEnd: boolean,
+  material: MaterialFamily,
+): THREE.Mesh {
+  const dx = p1[0] - p0[0];
+  const dy = p1[1] - p0[1];
+  const length = Math.hypot(dx, dy);
+  const r0 = body[0][1];
+  const r1 = body[body.length - 1][1];
+  const c0 = Math.min(BEVEL_RADIUS, r0 * 0.5, length * 0.25);
+  const c1 = Math.min(BEVEL_RADIUS, r1 * 0.5, length * 0.25);
+
+  const profile: [number, number][] = [[0, 0]];
+  if (chamferStart) profile.push([0, r0 - c0], [c0, r0]);
+  else profile.push([0, r0]);
+  for (let i = 1; i < body.length - 1; i += 1) profile.push(body[i]);
+  if (chamferEnd) profile.push([length - c1, r1], [length, r1 - c1]);
+  else profile.push([length, r1]);
+  profile.push([length, 0]);
+
+  const points = profile.map(([t, r]) => new THREE.Vector2(r, t - length / 2));
+  const geometry = new THREE.LatheGeometry(points, RADIAL_SEGMENTS);
+  const mesh = new THREE.Mesh(geometry, MATERIALS[material]);
+  root.add(finish(mesh, name, [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, z]));
+  mesh.rotation.z = Math.atan2(-dx, dy);
+  return mesh;
+}
+
+/**
  * F2 放样截面（docs/spec-form.md §3.2 逐层表 + §8.1 裁定 7/12）：
  * 超椭圆 `|x/a|^n + |z/b|^n = 1`，n 全局固定 **2.5**；环向 **24 段**（能被 4 整除，t = 0 / π/2 / π / 3π/2
  * 四个极值点正好落在顶点上，故三视图读到的半宽 a、半深 b 与放样参数逐位相等）。
@@ -618,24 +680,125 @@ export function createCharCommaForm(): THREE.Group {
   // P10 第二轮收窄（docs/spec-block.md §10.2）：x 收到 [−0.1808, −0.0438]，Y 向与 z 位移不变
   const p10 = addChamferedBox(root, 'P10', [0.137, 0.23, 0.073], [-0.1123, 1.0533, 0.075], 'scarf');
 
-  // ---- 双臂（P11–P16）与手（P13/P16）：轴沿 x，右侧 +x、左侧 −x 各建一份；D3 六件加 D-08 倒角
-  addChamferedCylinder(root, 'P11', 0.0365, 0.1862, 'x', [0.259, 1.1592, 0], 'wood');
-  addChamferedCylinder(root, 'P12', 0.0365, 0.157, 'x', [0.431, 1.1592, 0], 'wood');
+  // ---- 双臂（P11–P16）与手（P13/P16）：轴沿 x，右侧 +x、左侧 −x 各建一份。
+  // F3：上臂按 43 px 加粗、肘与腕建「缩颈 + 球节头」、内端圆收成肩部过渡（spec-form §2.2 / §4 / 裁定 3/4/17/18）。
+  const ARM_Y = 1.1592; // C10 肩线（臂轴高）；裁定 17 不迁就参考图臂柱轴线 1.1547
+  const ARM_Z = 0;
+  const ARM_UP_R = 0.0393; // 上臂 43 px（43.06）
+  const ARM_FORE_R = 0.0365; // 前臂 40 px（39.99，与改前一致）
+  const ARM_INBOARD = 0.1659; // 内端（藏在 P06 躯干内，与改前一致）
+  const ELBOW_XP = 0.3405; // 角色左肘 +x（正 x 640.5，缩颈最窄列）
+  const ELBOW_XN = -0.3523; // 角色右肘 −x（正 x 261）
+  const WRIST_XP = 0.5094; // 腕端 = P13 内缘（臂段不得越过，本包通过条件⑤；裁定 18 预计读在这里）
+  const WRIST_XN = -0.5094; // = P16 内缘
+  const ELBOW_NECK_P = 0.03285; // 36 px（正 x 640–641）
+  const ELBOW_NECK_N = 0.03337; // 几何 36.5 px（参考 −x 肘 37 px、+x 36 px，取带内中点使左右渲染读数都落在 36–37）
+  const WRIST_NECK_R = 0.02556; // 几何 28 px → 渲染读 30 px（臂水平、无斜置加成，AA 边缘多吃 1 px/边）
+  /** 上臂：内端 0.029 圆收（肩部过渡）→ 43 px 等径 → 肘前 10 px（0.0183，对应参考 x 633→641）收到缩颈半径。 */
+  const armUpperBody = (length: number, neck: number): [number, number][] => [
+    [0, 0.029],
+    [0.008, ARM_UP_R],
+    [length - 0.0183, ARM_UP_R],
+    [length, neck],
+  ];
+  /**
+   * 前臂：肘后 6 px（0.0110）从缩颈回到 40 px 等径 → 腕前 0.0183（10 px，裁定 18 的几何环长）收到缩颈半径，
+   * 末列正落在 P13/P16 内缘（x 0.5094）。收缩段做成内凹的三点，避免一条直锥在剪影里读成「尖」。
+   */
+  const armForeBody = (length: number, neck: number): [number, number][] => [
+    [0, neck],
+    [0.011, ARM_FORE_R],
+    [length - 0.0183, ARM_FORE_R],
+    [length - 0.011, 0.0315],
+    [length - 0.0044, 0.0275],
+    [length, WRIST_NECK_R],
+  ];
+  const addArm = (
+    name: string,
+    x0: number,
+    x1: number,
+    body: (length: number) => [number, number][],
+    chamferStart: boolean,
+    chamferEnd: boolean,
+  ): void => {
+    addLimbSegment(
+      root,
+      name,
+      [x0, ARM_Y],
+      [x1, ARM_Y],
+      ARM_Z,
+      body(Math.abs(x1 - x0)),
+      chamferStart,
+      chamferEnd,
+      'wood',
+    );
+  };
+  addArm('P11', ARM_INBOARD, ELBOW_XP, (l) => armUpperBody(l, ELBOW_NECK_P), true, false);
+  addArm('P12', ELBOW_XP, WRIST_XP, (l) => armForeBody(l, ELBOW_NECK_P), false, false);
   addChamferedBox(root, 'P13', [0.1972, 0.0767, 0.0767], [0.608, 1.1592, 0], 'wood');
-  addChamferedCylinder(root, 'P14', 0.0365, 0.1862, 'x', [-0.259, 1.1592, 0], 'wood');
-  addChamferedCylinder(root, 'P15', 0.0365, 0.157, 'x', [-0.431, 1.1592, 0], 'wood');
+  addArm('P14', -ARM_INBOARD, ELBOW_XN, (l) => armUpperBody(l, ELBOW_NECK_N), true, false);
+  addArm('P15', ELBOW_XN, WRIST_XN, (l) => armForeBody(l, ELBOW_NECK_N), false, false);
   addChamferedBox(root, 'P16', [0.1972, 0.0767, 0.0767], [-0.608, 1.1592, 0], 'wood');
 
-  // ---- 双腿与双脚（P17–P22）：锥台绕 z 外张，小腿下缘落到脚顶；D4 六件加 D-08 倒角
-  const p17 = addChamferedFrustum(root, 'P17', 0.04565, 0.0365, 0.1406, 'y', [0.1054, 0.5048, -0.0319], 'wood');
-  p17.rotation.z = THREE.MathUtils.degToRad(4.8);
-  const p18 = addChamferedFrustum(root, 'P18', 0.0365, 0.0301, 0.3542, 'y', [0.1241, 0.2574, -0.0319], 'wood');
-  p18.rotation.z = THREE.MathUtils.degToRad(4.2);
+  // ---- 双腿与双脚（P17–P22）：F3 换成「锥形段 + 膝/踝缩颈」，两段轴线都过缩颈实测中心，
+  // 横向错台在剪影里消失（大腿、小腿各自带斜度，不再靠 cx 错位）。
+  const LEG_Z = -0.0319; // 与改前一致（侧视 41–50 px 深，中心 −0.0319）
+  const KNEE_NECK_R = 0.03377; // 几何 37 px → 渲染读 39 px（下肢轴斜置 3–4°，环面投影多读 1–2 px）
+  const THIGH_WIDE_R = 0.042; // 46 px（大腿膝前；渲染读 46–47，与参考 46–47 一致）
+  const SHIN_WIDE_R = 0.04154; // 45.5 px（小腿中段）
+  // 髋端取正 y=775 行两腿读数（P08 下摆最低行，spec-form §3.4）：左 483–533（50 px）、右 383–435（52 px）；
+  // 端点比下摆高 0.005 藏进 P08 内（倒角与顶面都在裙里），保证下摆行读到完整直径。
+  const HIP_XP: [number, number] = [0.09823, 0.58009];
+  const HIP_XN: [number, number] = [-0.08181, 0.58009];
+  const KNEE_XP: [number, number] = [0.1096, 0.4272]; // 角色左膝 +x（正 x 495–533 中心 514）
+  const KNEE_XN: [number, number] = [-0.095, 0.4126]; // 角色右膝 −x（正 x 383–421 中心 402）
+  const ANKLE_XP: [number, number] = [0.1287, 0.07535]; // 角色左踝（正 x 512–537 中心）；p0 比脚顶低 0.005
+  const ANKLE_XN: [number, number] = [-0.1114, 0.07535]; // 角色右踝（正 x 380–406 中心）
+  /** 大腿：膝端缩颈 → 7 px（0.0128）回到 46.5 px → 到髋端外张（左 50 px / 右 52 px）。 */
+  const thighBody = (length: number, hipR: number): [number, number][] => [
+    [0, KNEE_NECK_R],
+    [0.0128, THIGH_WIDE_R],
+    [length, hipR],
+  ];
+  /**
+   * 小腿：p0 在脚顶下 0.005（倒角埋进 P19/P22）→ 脚顶行起缩颈 26 / 27 px 等径到 0.005 → 0.02155（脚顶上方
+   * 0.0165）处 32 / 31 px（渲染读 34 / 33；P19/P22 顶 0.08035 比参考脚顶高 0.004，0.9° 俯角下顶面又吃掉 2 px，
+   * 故几何颈段比参考的 0.0128 放长 0.0037，使**可见**颈段仍是 7 px）→ 0.055 处 45.5 px 等径
+   * → 膝前 10 px（0.0183）收到缩颈半径。
+   */
+  const shinBody = (length: number, ankleR: number, lowR: number): [number, number][] => [
+    [0, ankleR],
+    [0.005, ankleR],
+    [0.02155, lowR],
+    [0.055, SHIN_WIDE_R],
+    [length - 0.0183, SHIN_WIDE_R],
+    [length, KNEE_NECK_R],
+  ];
+  const addLeg = (
+    name: string,
+    from: [number, number],
+    to: [number, number],
+    body: (length: number) => [number, number][],
+    chamferStart: boolean,
+    chamferEnd: boolean,
+  ): void => {
+    addLimbSegment(
+      root,
+      name,
+      from,
+      to,
+      LEG_Z,
+      body(Math.hypot(to[0] - from[0], to[1] - from[1])),
+      chamferStart,
+      chamferEnd,
+      'wood',
+    );
+  };
+  addLeg('P17', KNEE_XP, HIP_XP, (l) => thighBody(l, 0.0456), false, true);
+  addLeg('P18', ANKLE_XP, KNEE_XP, (l) => shinBody(l, 0.02282, 0.03104), true, false);
   addChamferedBox(root, 'P19', [0.1698, 0.0803, 0.2696], [0.1342, 0.0402, 0.0073], 'wood');
-  const p20 = addChamferedFrustum(root, 'P20', 0.04565, 0.0365, 0.1406, 'y', [-0.0904, 0.5048, -0.0319], 'wood');
-  p20.rotation.z = THREE.MathUtils.degToRad(-4.8);
-  const p21 = addChamferedFrustum(root, 'P21', 0.0365, 0.0301, 0.3542, 'y', [-0.1027, 0.2574, -0.0319], 'wood');
-  p21.rotation.z = THREE.MathUtils.degToRad(-4.2);
+  addLeg('P20', KNEE_XN, HIP_XN, (l) => thighBody(l, 0.0475), false, true);
+  addLeg('P21', ANKLE_XN, KNEE_XN, (l) => shinBody(l, 0.02373, 0.03013), true, false);
   addChamferedBox(root, 'P22', [0.1552, 0.0803, 0.2696], [-0.1305, 0.0402, 0.0073], 'wood');
 
   // ---- 背包与卷筒（P23–P24；D5：中心 x 由 +0.019 改 −0.009（§8 裁定 10）、两件加 D-08 倒角）
