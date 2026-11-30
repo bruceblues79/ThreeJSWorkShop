@@ -6,12 +6,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * 由 char-comma-form.ts **整文件复制**而来（plan-b §1 的 S-01 基座裁定：复制，不从 detail 重建）：
  * form 的 32 件结构、helper、4 材质族、倒角与 merge 逻辑全部原样保留。
  * 版本 **surface**；件数 **34** = 32 件（P01…P24 + D01/D02/D03/D05）+ 2 件袖片 `SLEEVE_L` / `SLEEVE_R`；
- * tri **8628**、draw call **34**、材质实例 **4**（wood / cloth / leather / scarf，未新增实例）。
+ * tri **11316**、draw call **34**、材质实例 **4**（wood / cloth / leather / scarf，未新增实例）。
  * 契约（沿用 form 与 plan-b §1）：单位米；脚底平面 y=0；角色面朝 **+Z**；角色自身左侧 = +x；
  * 根节点 `char_comma_surface`，34 个 Mesh 全部直接挂根，无嵌套、无骨骼、无动画、无贴图。
  * bbox（B1 收工实测，与 form 逐位相同）：**1.4132 × 1.79995 × 0.584732**，**min.z −0.431232**（D-03 垂带占用）；
  * 袖片 z 半宽 ≤0.043，完全落在既有侧视轮廓内，故 bbox 与侧视/背视轮廓一个不越界。
- * **本文件不改 P01–P32 的既有读数，只加肩部布壳。**
+ * **本文件不改 P01–P32 的既有读数，只加肩部布壳（B1）与躯干 / 裙的环向褶（B2）。**
  *
  * 本文件改动（B1，骨架 + 肩部布壳）：①导出名 `createCharCommaForm` → `createCharCommaSurface`、
  * 根节点名 `char_comma_form` → `char_comma_surface`；②新增 2 个闭合实体薄壳 Mesh `SLEEVE_L`（+x）/
@@ -20,6 +20,20 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * x ≤0.180 段压到 P06 肩线以下（该段顶轮廓仍由 P06 给出）、袖口下缘 1.0096–1.0278（行 537–527）、
  * 袖片外缘 x 0.2592（布/木分界，行 455）。其余 32 件几何、数值、名字一行未改（spec-form §7 的
  * C1–C15 / F1–F10 继续有效）。逐项读数与判据见 docs/accept-b.md。
+ *
+ * 本文件改动（B2，躯干与裙的环向褶；口径 = docs/spec-b.md §8.5 裁定 4/5/6 + 判据 B-S9/B-S10）：
+ * ①**只做环向径向调制**——在 `loftPoint` 里把该点沿「截面中心 → 该点」的径向**只向内**缩 `layer.rib`
+ * 米，`y` 一个不动（故 P06 8 截面 / P08 6 截面、行 415…775 的每一层高度、下摆行 775、腰线行 594–622
+ * 全部不变；不做任何竖向位移、不加腰头压褶、不做下摆破边锯齿，裁定 5/6）；
+ * ②褶型 `ribDepth`：12 条（每象限 3 条），谷在离四极值方向 15° / 45° / 75°，峰（回基线）在
+ * 0° / 30° / 60° / 90°，故脊距 = 该层周长 / 12 = 0.061–0.075 m；四极值方向（前/后/左/右）θ 偏差 ±10°
+ * 内振幅恒 0（10°→16° smoothstep 过渡），故**三视图同行左右极值、逐层半宽 a / 半深 b 逐位不变**（B-S9：
+ * 极值变化 0.000 m ≤0.003；脊深 0.0038 ≤0.004）；
+ * ③脊深：P06 躯干逐层恒 **0.0038 m**（纵向褶皱，沿高度同相位连续）；P08 裙由腰带下缘 **0.0028 m**
+ * 单调加深到裙摆 **0.0038 m**（放射状下摆褶，同相位、下摆最深）；
+ * ④环向段数 `LOFT_SEGMENTS` 24 → **120**（一条褶 30° = 10 个点，避免面片感）；只影响放样点的采样密度，
+ * 四极值顶点仍在 t = 0 / π/2 / π / 3π/2 上，读数不变。tri 8628 → **11316**（P06 384 → 1920、P08 288 → 1440），
+ * draw call 仍 34（褶并入 P06/P08 同一 Mesh，不新增件、不新增材质）。其余 30 件几何与代码一行未改。
  *
  * ---- 以下为 form 档历史注释（原样保留，供追溯）----
  * TheFarField 角色原型 comma 的形体版（form）载体。
@@ -556,13 +570,21 @@ function addLimbSegment(
 
 /**
  * F2 放样截面（docs/spec-form.md §3.2 逐层表 + §8.1 裁定 7/12）：
- * 超椭圆 `|x/a|^n + |z/b|^n = 1`，n 全局固定 **2.5**；环向 **24 段**（能被 4 整除，t = 0 / π/2 / π / 3π/2
+ * 超椭圆 `|x/a|^n + |z/b|^n = 1`，n 全局固定 **2.5**；环向 **120 段**（能被 4 整除，t = 0 / π/2 / π / 3π/2
  * 四个极值点正好落在顶点上，故三视图读到的半宽 a、半深 b 与放样参数逐位相等）。
+ * B2 把环向段数由 24 提到 120：一条褶的周期是 30°，24 段只有 2 个点/周期（面片感），120 段是 10 个点/周期。
  * 每层给 a（X 半宽）、b（Z 半深）与截面中心 (cx, cz)；Y 由 `(1090 − row) / 547.8` 换算（裁定 11 的读数锚点）。
  * 顶/底封口是平面扇形（各 1 层），故躯干 8 截面 + 2 封口 = 10 层、裙 6 截面 + 2 封口 = 8 层。
  */
 const LOFT_N = 2.5;
-const LOFT_SEGMENTS = 24;
+const LOFT_SEGMENTS = 120;
+
+/** 环向褶（B2）：每象限 3 条、共 12 条，谷在离极值方向 15° / 45° / 75°，峰（基线）落在 0° / 30° / 60° / 90°。 */
+const RIB_PER_QUADRANT = 3;
+const QUARTER_TURN = Math.PI / 2;
+/** 四个极值方向（前 +z / 后 −z / 左 +x / 右 −x）θ 偏差 ±10° 内振幅恒为 0，10°→16° 平滑过渡到满幅。 */
+const RIB_ZERO = (10 * Math.PI) / 180;
+const RIB_FULL = (16 * Math.PI) / 180;
 
 type LoftLayer = {
   y: number;
@@ -570,20 +592,60 @@ type LoftLayer = {
   b: number;
   cx: number;
   cz: number;
+  /** 环向褶深（米，只向内、从基线算）；缺省 0 = 光面。 */
+  rib?: number;
 };
 
 /** 参考图行号 → 世界 Y（547.8 px/m、y = 0 落在行 1090）。 */
 const loftY = (row: number): number => (1090 - row) / 547.8;
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * B2 环向褶深（米）：只向内位移，峰（cos² 的 0 点，落在 0° / 30° / 60° / 90°）回到基线，绝不外凸。
+ * - 谷位置：象限内 15° / 45° / 75°（脊距 = 周长 / 12）；
+ * - 四极值方向 ±10° 内为 0（保证同行左右极值与逐层 a/b 读数逐位不变），10°→16° 平滑升起。
+ */
+function ribDepth(theta: number, depth: number): number {
+  const u = ((theta % QUARTER_TURN) + QUARTER_TURN) % QUARTER_TURN; // 象限内角 [0, π/2)
+  const edge = Math.min(u, QUARTER_TURN - u); // 到最近极值方向的角距 [0, π/4]
+  const window = smoothstep(RIB_ZERO, RIB_FULL, edge);
+  if (window <= 0) return 0;
+  const period = QUARTER_TURN / RIB_PER_QUADRANT;
+  let bump = 0;
+  for (let j = 0; j < RIB_PER_QUADRANT; j += 1) {
+    const d = Math.abs(u - (j + 0.5) * period);
+    if (d < period * 0.5) {
+      const c = Math.cos((Math.PI * d) / period);
+      bump += c * c;
+    }
+  }
+  return depth * window * Math.min(bump, 1);
+}
 
 /** 超椭圆环上第 index 个点（世界 x / z）；n = 2.5 的截面自带圆角，无直棱。 */
 function loftPoint(layer: LoftLayer, index: number): [number, number] {
   const t = (index / LOFT_SEGMENTS) * Math.PI * 2;
   const cos = Math.cos(t);
   const sin = Math.sin(t);
-  return [
-    layer.cx + layer.a * Math.sign(cos) * Math.abs(cos) ** (2 / LOFT_N),
-    layer.cz + layer.b * Math.sign(sin) * Math.abs(sin) ** (2 / LOFT_N),
-  ];
+  let x = layer.cx + layer.a * Math.sign(cos) * Math.abs(cos) ** (2 / LOFT_N);
+  let z = layer.cz + layer.b * Math.sign(sin) * Math.abs(sin) ** (2 / LOFT_N);
+  if (layer.rib) {
+    const dep = ribDepth(t, layer.rib);
+    if (dep > 0) {
+      // 沿截面中心 → 该点的径向**只向内**缩 dep，故同行极值（t = 0 / π/2 / π / 3π/2）不受影响（B-S9）。
+      const ox = x - layer.cx;
+      const oz = z - layer.cz;
+      const len = Math.hypot(ox, oz);
+      const k = (len - dep) / len;
+      x = layer.cx + ox * k;
+      z = layer.cz + oz * k;
+    }
+  }
+  return [x, z];
 }
 
 /** 闭合放样体：逐层环侧壁 + 顶/底平面封口；几何按世界坐标烘焙，Mesh 位置留 [0, 0, 0]。 */
@@ -1048,16 +1110,17 @@ function createSleeveGeometry(sign: number): THREE.BufferGeometry {
  * 围巾压住（参考图围巾 x 296–539 / y 396–576 覆盖同一区间），表内中心的左极是「围巾合并剪影」而非布本体
  * 轮廓，故按 §9 项 2 的口径以布本体右缘对 x=0 镜像（cx = 0）；a 仍取表值，肩宽 2a = 0.3616 与 C1 的
  * 0.3615 逐位一致。其余层（415 / 570 / 594）中心沿用表值。
+ * B2：每层 `rib` 恒 **0.0038 m**（纵向褶皱，12 条、同相位、沿高度连续），谷只向内，不碰 a / b / y。
  */
 const P06_LAYERS: LoftLayer[] = [
-  { y: loftY(415), a: 0.1524, b: 0.0938, cx: -0.0064, cz: -0.0064 }, // 层 1 实测（颈根）
-  { y: loftY(430), a: 0.1808, b: 0.0975, cx: 0.0, cz: -0.0027 }, // 层 3 实测 a（C1 肩宽判据行）；cx 用镜像口径
-  { y: loftY(470), a: 0.1735, b: 0.0990, cx: 0.0, cz: -0.0012 }, // a 430→540 内插；b/cz 430→500 内插；cx 镜像口径
-  { y: loftY(500), a: 0.1680, b: 0.1002, cx: 0.0, cz: 0.0 }, // 层 5 实测 b（C2 前后缘判据行）；a 内插；cx 镜像口径
-  { y: loftY(540), a: 0.1607, b: 0.0875, cx: 0.0, cz: -0.0127 }, // 层 7：a/cx 由右缘 542 镜像
-  { y: loftY(570), a: 0.1566, b: 0.092, cx: -0.0014, cz: -0.0082 }, // 行 560→580 内插（表内无行 570）
-  { y: loftY(580), a: 0.1579, b: 0.0938, cx: -0.0027, cz: -0.0064 }, // 层 9 实测（局部凸起，单列一层）
-  { y: loftY(594), a: 0.1397, b: 0.093, cx: 0.0046, cz: -0.0073 }, // 层 10 实测（躯干最窄）
+  { y: loftY(415), a: 0.1524, b: 0.0938, cx: -0.0064, cz: -0.0064, rib: 0.0038 }, // 层 1 实测（颈根）
+  { y: loftY(430), a: 0.1808, b: 0.0975, cx: 0.0, cz: -0.0027, rib: 0.0038 }, // 层 3 实测 a（C1 肩宽判据行）；cx 用镜像口径
+  { y: loftY(470), a: 0.1735, b: 0.0990, cx: 0.0, cz: -0.0012, rib: 0.0038 }, // a 430→540 内插；b/cz 430→500 内插；cx 镜像口径
+  { y: loftY(500), a: 0.1680, b: 0.1002, cx: 0.0, cz: 0.0, rib: 0.0038 }, // 层 5 实测 b（C2 前后缘判据行）；a 内插；cx 镜像口径
+  { y: loftY(540), a: 0.1607, b: 0.0875, cx: 0.0, cz: -0.0127, rib: 0.0038 }, // 层 7：a/cx 由右缘 542 镜像
+  { y: loftY(570), a: 0.1566, b: 0.092, cx: -0.0014, cz: -0.0082, rib: 0.0038 }, // 行 560→580 内插（表内无行 570）
+  { y: loftY(580), a: 0.1579, b: 0.0938, cx: -0.0027, cz: -0.0064, rib: 0.0038 }, // 层 9 实测（局部凸起，单列一层）
+  { y: loftY(594), a: 0.1397, b: 0.093, cx: 0.0046, cz: -0.0073, rib: 0.0038 }, // 层 10 实测（躯干最窄）
 ];
 
 /**
@@ -1067,14 +1130,16 @@ const P06_LAYERS: LoftLayer[] = [
  * 行 660 表内无该行 → 由行 640（b 取表内插值 0.1057、a/cx/cz 为该行实测）与行 680 内插。
  * 底环取行 775（Y 0.5750）为**平下摆**（裁定 5，不得抬到行 765），截面与行 760 相同（a/b/cx/cz 逐位照抄）：
  * 参考图裙最宽在行 763（358–557 = 199 px、半宽 0.1817），再向下外推会超过参考最大值，且平下摆不应继续外张。
+ * B2：`rib` 由腰带下缘 0.0028 单调加深到裙摆 0.0038（放射状下摆褶，12 条、同相位、向下略深），
+ * 只向内、不改 y，故底环与行 760 仍同截面（a / b / cx / cz 逐位相同）。
  */
 const P08_LAYERS: LoftLayer[] = [
-  { y: 0.85435, a: 0.1579, b: 0.0984, cx: -0.0027, cz: -0.0018 }, // 行 620（腰带下缘）
-  { y: loftY(660), a: 0.1607, b: 0.1075, cx: 0.0028, cz: -0.031 }, // 行 640（b 0.1057）→ 680 内插
-  { y: loftY(700), a: 0.1579, b: 0.1084, cx: 0.0046, cz: -0.0355 }, // 层 15 实测
-  { y: loftY(740), a: 0.1725, b: 0.1157, cx: 0.0082, cz: -0.0392 }, // 层 17 实测
-  { y: loftY(760), a: 0.1798, b: 0.1203, cx: 0.0064, cz: -0.0401 }, // 层 18 实测（C5 裙摆宽判据行）
-  { y: loftY(775), a: 0.1798, b: 0.1203, cx: 0.0064, cz: -0.0401 }, // 底环：平下摆，与行 760 同截面
+  { y: 0.85435, a: 0.1579, b: 0.0984, cx: -0.0027, cz: -0.0018, rib: 0.0028 }, // 行 620（腰带下缘）
+  { y: loftY(660), a: 0.1607, b: 0.1075, cx: 0.0028, cz: -0.031, rib: 0.0031 }, // 行 640（b 0.1057）→ 680 内插
+  { y: loftY(700), a: 0.1579, b: 0.1084, cx: 0.0046, cz: -0.0355, rib: 0.0034 }, // 层 15 实测
+  { y: loftY(740), a: 0.1725, b: 0.1157, cx: 0.0082, cz: -0.0392, rib: 0.0036 }, // 层 17 实测
+  { y: loftY(760), a: 0.1798, b: 0.1203, cx: 0.0064, cz: -0.0401, rib: 0.0038 }, // 层 18 实测（C5 裙摆宽判据行）
+  { y: loftY(775), a: 0.1798, b: 0.1203, cx: 0.0064, cz: -0.0401, rib: 0.0038 }, // 底环：平下摆，与行 760 同截面
 ];
 
 export function createCharCommaSurface(): THREE.Group {
