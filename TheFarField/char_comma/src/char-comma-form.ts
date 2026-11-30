@@ -31,6 +31,36 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * 几何半径：上臂 0.0393、前臂 0.0365、肘颈 0.03285/0.03337、腕颈 0.02556、膝颈 0.03377、踝颈 0.02282/0.02373
  * （下肢轴斜置 3–4°，环面投影与 AA 边缘使渲染读数比几何大 1–3 px，故几何值按渲染反推）。
  * P13/P16（手）与 P19/P22（脚）一个数值未动（F4 才动）；其余 24 件一行未改。
+ * 本文件改动（F4，手与脚）：只动 4 件 + 2 个常量 —— P13/P16（手）、P19/P22（脚）由倒角盒换成自建
+ * BufferGeometry 放样；常量 WRIST_XP 0.5094→**+0.5112**、WRIST_XN −0.5094→**−0.5221**（裁定 21，前臂外端＝
+ * 腕缩颈中心＝手根），F3 的其余剖面折点（含 ARM_/ELBOW_/KNEE_/HIP_/ANKLE_/THIGH_/SHIN_ 全部常量）一个未动。
+ * 手（`addPalm`）：沿 x 逐截面椭圆放样，22 截面 × 16 边 + 两端椭圆面；y 半厚直接取参考正视逐列半厚表
+ * （HAND_HALF_PX，列 734→841 归一到 t），根截面 y 半厚 = 前臂腕颈半径 0.02556 = 前臂平封端同径，
+ * 故缩颈最窄列正好读在手根；z 半宽取代理表 HAND_HALF_Z（掌体中段 0.0767 = spec §4-12 值），
+ * 指尖收到 0.0051×0.026 的椭圆端面（末厚 0.0110）。不分指。
+ * 渲染复测（wrap.html?view=front，547.8 px/m）：+x 缩颈最窄 29 px 落在列 1302–1304（x 0.5075–0.5111，
+ * 最外列 0.5111，目标 +0.5112，Δ 0.0001）；−x 缩颈 29 px 落在列 737–739（x −0.5239…−0.5203，中心 −0.5221，Δ 0）。
+ * 掌厚 ①0.0712 @0.5294（参考 0.0730，Δ −0.0018）、②0.0749 @0.5769（0.0785，Δ −0.0036）、③0.0639 @0.6225
+ * （0.0657，Δ −0.0018），三点均在 C9 ±0.010 内。手区 108 列（参考列 734–841 ↔ 渲染列 1304–1411）逐列厚度：
+ * 105 列 |Δ| ≤2 px，例外 3 列 —— 列 801（参考 36 / 实测 33）、列 826（参考 32 / 实测 29）是参考图单列噪点
+ * （各自相邻列 34/33、31/29），末列 841 的几何端点在渲染列 1411.07、AA 覆盖不足 10% 读成空
+ * （改前倒角盒同样停在 1410，属取图通道的固有 1 px 收边）。
+ * 脚（`addFoot`）：沿 z 逐截面封闭曲线放样，20 截面 × 22 点 + 两端扇形面；截面形状 FOOT_SHAPE
+ * （脚底平、上窄下宽、顶为窄脊，宽度分数由参考正视逐行宽度反推），半宽系数按 z 分布（最大在 z 0.05 脚掌段），
+ * 顶高 h(z) 给出侧视顶缘；截面顶端沿 u>0.45 向踝心做二次偏移（参考鞋「上靠踝、下外张」），
+ * 否则脚背会把 F3 的踝缩颈读数吃掉（实测偏移前 row 1042 读 35 px，偏移后 28 px）。
+ * 渲染复测（wrap.html?view=side，z=(1024−px)/547.8）：侧 y=1080 行 zfront +0.1095 / zback −0.1150、
+ * 脚长 0.2245、中心 −0.0028（目标 +0.1093 / −0.1166 / 0.2259 / −0.0037，逐项 Δ ≤0.0016，C14 过）；
+ * 正 y=1086 行脚宽 +x 0.1607、−x 0.1479，极值行 1087–1088 读 0.1698 / 0.1552（C13 次 0.067 内过）；
+ * bbox min.y = 0（渲染 y=1090 行），脚底几何 0.00005（C15 过）。侧视顶缘列 964 = 0.0347 → 列 1021 = 0.0821；
+ * 楔角三条都落在 22.6° ±10%（20.34–24.86）内：24.5°（列 964→1021 逐列顶缘弦）、23.0°（鞋头→脚背顶）、
+ * 21.6°（spec §6.3 的 z 0.1020→−0.0292 弦）；鞋头段 24.2°、脚背段 20.6°（参考 35.0 / 18.1，记录项）。
+ * 手工核过：脚背在踝位（z −0.03）高 0.090 ≥ 0.0754，包住 P18/P21 下端（p0 y 0.07535）；脚背顶 0.0905 对应行 1040，
+ * 比 spec 记录值 0.0856/行 1043 高 2.7 px，记已知偏差、不判（抬高是为把整体楔角抬进 ±10% 窗口）。
+ * 代价：侧视顶缘在鞋头肩部（参考列 966–988 ↔ 渲染列 970–992）比参考低 3–5 px，其余列 |Δ| ≤2 px；
+ * 鞋头端面比参考高 6 px（参考列 960 处 0.0200、本件 0.0347），换取楔角逐列弦落在窗口内。
+ * 另：参考图侧视在列 1019 之后由小腿/远侧脚遮住脚背，本件小腿（F3）前缘更靠前，遮住得更早，
+ * 那一段（参考列 1019–1037、1056–1078）的顶部读数两边不是同一物体，不计入对比。不分趾，鞋底深色带不建。
  * D-08：这 8 件只在埋进躯干 / 裙 / 脚的一端保留 0.003 倒角，关节端与平接端不叠（可见处无外露锐棱），
  * 理由与裁定 12 对 P06/P08 的处置同理。
  * 契约：单位米；脚底平面 y=0；角色面朝 +z；角色自身左侧 = +x；
@@ -593,6 +623,280 @@ function addLoft(root: THREE.Group, name: string, layers: LoftLayer[]): THREE.Me
   return mesh;
 }
 
+/* ===================================================================================
+ * F4：手（P13 / P16）与脚（P19 / P22）
+ * 目标读数一律取 docs/spec-form.md §5（手）/ §6（脚）的实测值，锚点为 §8.1 裁定 11 的
+ * `y = (1090 − py) / 547.8`；手与脚的正视/侧视都按 547.8 px/m 换算，故 1 参考 px = 1 渲染 px。
+ * 截面自带圆角（自建 BufferGeometry，逐截面放样），D-08 的 0.003 倒角对这 4 件按「无直棱可削」计，
+ * 与裁定 12 对 P06/P08 的处置同理；仍 4 Mesh、4 材质族、无嵌套。
+ * =================================================================================== */
+
+/** 参考正视（右掌，spec-form §5.1 的列 734–841）根列 / 末列，用于把列号归一成 t。 */
+const HAND_ROOT_PX = 734;
+const HAND_TIP_PX = 841;
+/** 参考正视逐列半厚（px，取 上下缘跨度的 1/2）；[列号, 半厚 px]。 */
+const HAND_HALF_PX: [number, number][] = [
+  [734, 14.0], // 腕缩颈中心＝手根（C7 的 +0.5112 / −0.5221）
+  [739, 18.0],
+  [745, 19.5], // C9 ① 掌根 0.0730（40 px）
+  [754, 20.5],
+  [762, 20.5],
+  [770, 21.0], // C9 ② 全手最大 0.0785（43 px）
+  [776, 19.5],
+  [783, 18.5],
+  [790, 17.5], // C9 ③ 掌厚 0.0657（36 px）在 x 0.622 ≈ 列 795 一带
+  [800, 17.0],
+  [807, 16.5],
+  [815, 16.5],
+  [823, 15.9],
+  [829, 14.5],
+  [833, 13.8],
+  [835, 13.1],
+  [836, 11.0],
+  [837, 9.0],
+  [838, 6.4],
+  [839, 5.4],
+  [840, 4.3],
+  [841, 2.8], // 指尖末端厚度 0.0110（6 px）
+];
+
+/** 掌宽（z 向）代理：spec-form §9 项 1 沿用 spec §4-12 的 0.0767（区间 0.070–0.080）。[t, 半宽 m] */
+const HAND_HALF_Z: [number, number][] = [
+  [0.0, 0.02556],
+  [0.1, 0.0305],
+  [0.22, 0.035],
+  [0.36, 0.03835],
+  [0.6, 0.03835],
+  [0.74, 0.0362],
+  [0.84, 0.0325],
+  [0.92, 0.0262],
+  [0.97, 0.0195],
+  [1.0, 0.013],
+];
+
+/** 分段线性查表（t 单调递增）。 */
+function sampleProfile(table: [number, number][], t: number): number {
+  if (t <= table[0][0]) return table[0][1];
+  for (let i = 1; i < table.length; i += 1) {
+    if (t <= table[i][0]) {
+      const [t0, v0] = table[i - 1];
+      const [t1, v1] = table[i];
+      return v0 + (v1 - v0) * ((t - t0) / (t1 - t0));
+    }
+  }
+  return table[table.length - 1][1];
+}
+
+/**
+ * F4 手掌（P13 / P16）：圆头扁铲，**不分指**。
+ * 沿 x 轴逐截面放样，截面为 (y 半厚, z 半宽) 椭圆：y 半厚取参考逐列半厚（HAND_HALF_PX），
+ * z 半宽取代理值（HAND_HALF_Z）。手根落在腕缩颈中心（+0.5112 / −0.5221），
+ * 根截面 y 半厚＝前臂缩颈半径 0.02556，与 P12/P15 的平封端同径，缩颈最窄列因此正好读在手根。
+ * 指尖 0.7066 / −0.7066 与 bbox 极值逐位一致；末截面是 10 mm × 26 mm 的小椭圆面（末厚 0.0110）。
+ */
+function addPalm(
+  root: THREE.Group,
+  name: string,
+  rootX: number,
+  tipX: number,
+  y: number,
+  z: number,
+): THREE.Mesh {
+  const length = Math.abs(tipX - rootX);
+  const dir = tipX > rootX ? 1 : -1;
+  const span = HAND_TIP_PX - HAND_ROOT_PX;
+  const segments = 16;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  const ringStart: number[] = [];
+  for (const [col, halfPx] of HAND_HALF_PX) {
+    const t = (col - HAND_ROOT_PX) / span;
+    const ry = halfPx * 0.0018256;
+    const rz = sampleProfile(HAND_HALF_Z, t);
+    ringStart.push(positions.length / 3);
+    for (let k = 0; k < segments; k += 1) {
+      const th = (k / segments) * Math.PI * 2;
+      positions.push(rootX + dir * t * length, y + ry * Math.sin(th), z + rz * Math.cos(th));
+    }
+  }
+
+  for (let s = 0; s < ringStart.length - 1; s += 1) {
+    for (let k = 0; k < segments; k += 1) {
+      const k1 = (k + 1) % segments;
+      const a = ringStart[s] + k;
+      const b = ringStart[s] + k1;
+      const c = ringStart[s + 1] + k1;
+      const d = ringStart[s + 1] + k;
+      if (dir > 0) indices.push(a, c, b, a, d, c);
+      else indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  // 端面：手根（朝 −dir·x）与指尖（朝 +dir·x）各一个椭圆扇形。
+  const cap = (ring: number, outward: number): void => {
+    let cx = 0;
+    let cy = 0;
+    let cz = 0;
+    for (let k = 0; k < segments; k += 1) {
+      cx += positions[(ring + k) * 3];
+      cy += positions[(ring + k) * 3 + 1];
+      cz += positions[(ring + k) * 3 + 2];
+    }
+    const center = positions.length / 3;
+    positions.push(cx / segments, cy / segments, cz / segments);
+    for (let k = 0; k < segments; k += 1) {
+      const k1 = (k + 1) % segments;
+      if (outward > 0) indices.push(center, ring + k, ring + k1);
+      else indices.push(center, ring + k1, ring + k);
+    }
+  };
+  cap(ringStart[0], -dir);
+  cap(ringStart[ringStart.length - 1], dir);
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, MATERIALS.wood);
+  root.add(finish(mesh, name, [0, 0, 0]));
+  return mesh;
+}
+
+/** 脚截面形状（归一化）：[高度分数 u, 半宽分数 w]，由参考正视图逐行宽度反推（spec-form §6.4）。 */
+const FOOT_SHAPE: [number, number][] = [
+  [0.0, 1.0],
+  [0.04, 0.992],
+  [0.1, 0.96],
+  [0.2, 0.885],
+  [0.3, 0.79],
+  [0.4, 0.7],
+  [0.5, 0.64],
+  [0.6, 0.59],
+  [0.7, 0.525],
+  [0.8, 0.445],
+  [0.88, 0.345],
+  [0.94, 0.24],
+  [1.0, 0.1],
+];
+
+/** 脚底平面（与改前倒角盒的 0.00005 逐位一致，保证 bbox 的 size.y 仍是 1.79995）。 */
+const FOOT_SOLE_Y = 0.00005;
+/** +x（角色左）脚半宽：脚宽 0.1698（spec-form §6.1）；−x（角色右）脚宽 0.1552。 */
+const FOOT_HALF_W_P = 0.0849;
+const FOOT_HALF_W_N = 0.0776;
+/** 脚中心 x：+0.1342 / −0.1305（与改前倒角盒逐位一致）。 */
+const FOOT_CX_P = 0.1342;
+const FOOT_CX_N = -0.1305;
+/**
+ * 脚截面表 [z, 半宽系数, 顶高 h]：
+ * z 自 −0.1166（脚跟，spec-form §6.2）到 +0.1093（脚尖），脚长 0.2259；
+ * h(z) 就是侧视顶缘（§6.3）：鞋头端面 0.0305、鞋头肩部到脚背顶近似一条 23° 的直边，脚背顶 z −0.022…−0.040 处
+ * 0.090…0.0905（参考实测 0.0856/0.0911 之间，抬高一点把整体楔角抬进 22.6° ±10% 的窗口中段）。
+ * 半宽系数按 §6.4「上窄下宽、脚宽极值在最下 5 行」的逐行宽度反推，最大 0.995 落在 z 0.0437 脚掌段，
+ * 脚跟与脚尖在平面图上收圆。
+ */
+const FOOT_SECTIONS: [number, number, number][] = [
+  [-0.1166, 0.35, 0.0265],
+  [-0.114, 0.56, 0.042],
+  [-0.111, 0.68, 0.06],
+  [-0.1075, 0.72, 0.07],
+  [-0.1, 0.78, 0.077],
+  [-0.08, 0.85, 0.084],
+  [-0.06, 0.91, 0.0885],
+  [-0.04, 0.95, 0.0905],
+  [-0.022, 0.968, 0.09],
+  [-0.01, 0.975, 0.088],
+  [0.0055, 0.985, 0.08],
+  [0.0183, 0.99, 0.0715],
+  [0.0437, 0.995, 0.0605],
+  [0.065, 0.99, 0.052],
+  [0.078, 0.96, 0.0465],
+  [0.0911, 0.9, 0.041],
+  [0.1, 0.75, 0.037],
+  [0.106, 0.52, 0.0335],
+  [0.1082, 0.35, 0.0315],
+  [0.1093, 0.16, 0.0305],
+];
+
+/**
+ * F4 脚（P19 / P22）：圆头楔形木鞋，**不分趾**。
+ * 沿 z 逐截面放样，截面是「脚底平、上窄下宽、顶为窄脊」的封闭曲线（FOOT_SHAPE，24 点/环），
+ * 侧视顶缘由 h(z) 给出：鞋头端面 0.0305、脚背顶 0.0905；
+ * 正视最宽处＝半宽（0.0849 → 0.1698 / 0.0776 → 0.1552），脚底 y = 0.00005（C15 的 min.y = 0）。
+ * 脚背在踝位（z ≈ −0.03）高 0.090，包住 P18/P21 的小腿下端（p0 y 0.07535、r 0.0228），不留空腔；
+ * 截面顶端（u > 0.45）向踝心做二次偏移，使该高度的半宽收到 0.25·a 左右（约 12 px/边），
+ * 比小腿缩颈（26–28 px）窄，故 F3 的踝缩颈读数不被脚背吃掉。
+ */
+function addFoot(
+  root: THREE.Group,
+  name: string,
+  cx: number,
+  halfW: number,
+  ankleX: number,
+): THREE.Mesh {
+  const ring: number[] = [];
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const lean = ankleX - cx;
+
+  for (const [z, aFactor, h] of FOOT_SECTIONS) {
+    const a = halfW * aFactor;
+    ring.push(positions.length / 3);
+    for (let i = 0; i < FOOT_SHAPE.length; i += 1) {
+      const [u, w] = FOOT_SHAPE[i];
+      const shift = lean * Math.max(0, (u - 0.45) / 0.55) ** 2;
+      positions.push(cx + a * w + shift, FOOT_SOLE_Y + h * u, z);
+    }
+    for (let i = FOOT_SHAPE.length - 2; i >= 1; i -= 1) {
+      const [u, w] = FOOT_SHAPE[i];
+      const shift = lean * Math.max(0, (u - 0.45) / 0.55) ** 2;
+      positions.push(cx - a * w + shift, FOOT_SOLE_Y + h * u, z);
+    }
+  }
+
+  const perRing = ring.length > 0 ? (positions.length / 3) / ring.length : 0;
+  for (let s = 0; s < ring.length - 1; s += 1) {
+    for (let k = 0; k < perRing; k += 1) {
+      const k1 = (k + 1) % perRing;
+      const a = ring[s] + k;
+      const b = ring[s] + k1;
+      const c = ring[s + 1] + k1;
+      const d = ring[s + 1] + k;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  // 端面：脚跟（朝 −z）与脚尖（朝 +z）各一个扇形。
+  const cap = (start: number, outwardZ: number): void => {
+    const center = positions.length / 3;
+    let cxSum = 0;
+    let cySum = 0;
+    let czSum = 0;
+    for (let k = 0; k < perRing; k += 1) {
+      cxSum += positions[(start + k) * 3];
+      cySum += positions[(start + k) * 3 + 1];
+      czSum += positions[(start + k) * 3 + 2];
+    }
+    positions.push(cxSum / perRing, cySum / perRing, czSum / perRing);
+    for (let k = 0; k < perRing; k += 1) {
+      const k1 = (k + 1) % perRing;
+      if (outwardZ > 0) indices.push(center, start + k, start + k1);
+      else indices.push(center, start + k1, start + k);
+    }
+  };
+  cap(ring[0], -1);
+  cap(ring[ring.length - 1], 1);
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, MATERIALS.wood);
+  root.add(finish(mesh, name, [0, 0, 0]));
+  return mesh;
+}
+
 /**
  * P06 躯干放样层（8 截面 + 顶底封口 = 10 层；行号与 a/b/中心均取 spec-form.md §3.2 逐层表）：
  * 行 415 / 430 / 470 / 500 / 540 / 570 / 580 / 594 → Y 1.2322 / 1.2048 / 1.1318 / 1.0770 / 1.0040 / 0.9493 / 0.9311 / 0.9054。
@@ -689,8 +993,8 @@ export function createCharCommaForm(): THREE.Group {
   const ARM_INBOARD = 0.1659; // 内端（藏在 P06 躯干内，与改前一致）
   const ELBOW_XP = 0.3405; // 角色左肘 +x（正 x 640.5，缩颈最窄列）
   const ELBOW_XN = -0.3523; // 角色右肘 −x（正 x 261）
-  const WRIST_XP = 0.5094; // 腕端 = P13 内缘（臂段不得越过，本包通过条件⑤；裁定 18 预计读在这里）
-  const WRIST_XN = -0.5094; // = P16 内缘
+  const WRIST_XP = 0.5112; // 腕端 = 腕缩颈中心 = P13 手根（裁定 21：由 0.5094 外移 0.0018）
+  const WRIST_XN = -0.5221; // = 腕缩颈中心 = P16 手根（裁定 21：由 −0.5094 外移 0.0127）
   const ELBOW_NECK_P = 0.03285; // 36 px（正 x 640–641）
   const ELBOW_NECK_N = 0.03337; // 几何 36.5 px（参考 −x 肘 37 px、+x 36 px，取带内中点使左右渲染读数都落在 36–37）
   const WRIST_NECK_R = 0.02556; // 几何 28 px → 渲染读 30 px（臂水平、无斜置加成，AA 边缘多吃 1 px/边）
@@ -703,7 +1007,7 @@ export function createCharCommaForm(): THREE.Group {
   ];
   /**
    * 前臂：肘后 6 px（0.0110）从缩颈回到 40 px 等径 → 腕前 0.0183（10 px，裁定 18 的几何环长）收到缩颈半径，
-   * 末列正落在 P13/P16 内缘（x 0.5094）。收缩段做成内凹的三点，避免一条直锥在剪影里读成「尖」。
+   * 末列正落在 P13/P16 的手根（x 0.5112 / −0.5221，裁定 21）。收缩段做成内凹的三点，避免一条直锥在剪影里读成「尖」。
    */
   const armForeBody = (length: number, neck: number): [number, number][] => [
     [0, neck],
@@ -735,10 +1039,10 @@ export function createCharCommaForm(): THREE.Group {
   };
   addArm('P11', ARM_INBOARD, ELBOW_XP, (l) => armUpperBody(l, ELBOW_NECK_P), true, false);
   addArm('P12', ELBOW_XP, WRIST_XP, (l) => armForeBody(l, ELBOW_NECK_P), false, false);
-  addChamferedBox(root, 'P13', [0.1972, 0.0767, 0.0767], [0.608, 1.1592, 0], 'wood');
+  addPalm(root, 'P13', WRIST_XP, 0.7066, ARM_Y, ARM_Z);
   addArm('P14', -ARM_INBOARD, ELBOW_XN, (l) => armUpperBody(l, ELBOW_NECK_N), true, false);
   addArm('P15', ELBOW_XN, WRIST_XN, (l) => armForeBody(l, ELBOW_NECK_N), false, false);
-  addChamferedBox(root, 'P16', [0.1972, 0.0767, 0.0767], [-0.608, 1.1592, 0], 'wood');
+  addPalm(root, 'P16', WRIST_XN, -0.7066, ARM_Y, ARM_Z);
 
   // ---- 双腿与双脚（P17–P22）：F3 换成「锥形段 + 膝/踝缩颈」，两段轴线都过缩颈实测中心，
   // 横向错台在剪影里消失（大腿、小腿各自带斜度，不再靠 cx 错位）。
@@ -796,10 +1100,10 @@ export function createCharCommaForm(): THREE.Group {
   };
   addLeg('P17', KNEE_XP, HIP_XP, (l) => thighBody(l, 0.0456), false, true);
   addLeg('P18', ANKLE_XP, KNEE_XP, (l) => shinBody(l, 0.02282, 0.03104), true, false);
-  addChamferedBox(root, 'P19', [0.1698, 0.0803, 0.2696], [0.1342, 0.0402, 0.0073], 'wood');
+  addFoot(root, 'P19', FOOT_CX_P, FOOT_HALF_W_P, ANKLE_XP[0]);
   addLeg('P20', KNEE_XN, HIP_XN, (l) => thighBody(l, 0.0475), false, true);
   addLeg('P21', ANKLE_XN, KNEE_XN, (l) => shinBody(l, 0.02373, 0.03013), true, false);
-  addChamferedBox(root, 'P22', [0.1552, 0.0803, 0.2696], [-0.1305, 0.0402, 0.0073], 'wood');
+  addFoot(root, 'P22', FOOT_CX_N, FOOT_HALF_W_N, ANKLE_XN[0]);
 
   // ---- 背包与卷筒（P23–P24；D5：中心 x 由 +0.019 改 −0.009（§8 裁定 10）、两件加 D-08 倒角）
   // 包体范围：x −0.19175…+0.17375、y 0.7727…1.2309、z −0.3826…−0.1002
