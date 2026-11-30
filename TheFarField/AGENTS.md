@@ -61,3 +61,27 @@
   P10 未加 spec §3 记载的「绕 X −10°」前倾（block 版同样没有，裁定 29）
 - 交付：暂无注入目标
 - 台账：[ledger.md](char_comma/docs/ledger.md)（同 block 版一份台账）
+
+## TheFarField 角色原型 comma（形体版 char-comma-form）
+
+- 代码：`TheFarField/char_comma/src/char-comma-form.ts`（由 `char-comma-detail.ts` 复制，四版并排，互不影响）
+- 导出：`createCharCommaForm(): THREE.Group`（文件唯一导出，无参数）
+- 浏览台：资产 id `char-comma-form`；`pitchNode = char_comma_form`、pitch 固定 0、yaw ±180°
+- 契约：单位米；脚底 y=0；**面朝 +Z**；根节点 `char_comma_form`；P01–P24 + D01/D02/D03/D05 共 **32 件**
+  直接挂根，无嵌套、无骨骼、无动画、无贴图；4 个材质族（wood / cloth / leather / scarf）跨件共享
+- 尺寸 X × Y × Z：1.4132 × 1.79995 × 0.584732 m（与 detail 逐位相同，Z 由 −0.431232 到 +0.1535）
+- tri：7764；draw call：32（正交通道关阴影、单 pass 读数）；材质实例 4
+- 与 detail 的差别（形体档只改这一层）：P06 躯干 / P08 裙改**超椭圆放样**（n = 2.5，8 / 6 截面）；
+  P11/P12/P14/P15 双臂与 P17/P18/P20/P21 双腿改**锥形段 + 缩颈球节**（关节位置按侧实测、不建外凸箍）；
+  P13/P16 手改**圆头扁铲**、P19/P22 脚改**圆头楔形木鞋**；其余 24 件一行未改
+- 规格：[spec-form.md](char_comma/docs/spec-form.md)（§2 关节实测、§3 躯干逐层、§4 肩部、§5 手、§6 脚、
+  §7 判据表 C1–C15 / F1–F10 / S1 / K1 / B1、§8 裁定 1–25）
+- 验收：[accept-form-a1.md](char_comma/docs/accept-form-a1.md) A1 独立验收**通过**（0 项不通过、契约 10/10、
+  2 条存疑已由裁定 24/25 收口）
+- 取图：`npm run viewer:build -- char-comma-form` 后开 `?ortho=1&clean=1&asset=char-comma-form&view=front|side|back`
+  （2048×1152、547.8 px/m）
+- 已知偏差（均不判不合格）：臂柱顶行 433（参考 436，因臂轴保持 C10 的 1.1592 与 43 px 上臂，裁定 17）；
+  肩部无袖片，x 0.18–0.26 的布肩斜坡缺口归 B 阶段（裁定 16）；鞋头端面高 +4 px、踝前脚背顶 +2.7 px（裁定 23）；
+  正交通道 0.9° 俯角同 detail（裁定 11）
+- 交付：暂无注入目标
+- 台账：[ledger.md](char_comma/docs/ledger.md)（同 block 版一份台账，四段）
