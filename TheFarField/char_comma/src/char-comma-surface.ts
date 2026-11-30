@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * 根节点 `char_comma_surface`，34 个 Mesh 全部直接挂根，无嵌套、无骨骼、无动画、无贴图。
  * bbox（B1 收工实测，与 form 逐位相同）：**1.4132 × 1.79995 × 0.584732**，**min.z −0.431232**（D-03 垂带占用）；
  * 袖片 z 半宽 ≤0.043，完全落在既有侧视轮廓内，故 bbox 与侧视/背视轮廓一个不越界。
- * **本文件不改 P01–P32 的既有读数，只加肩部布壳（B1）与躯干 / 裙的环向褶（B2）。**
+ * **本文件不改 P01–P32 的既有读数，只加肩部布壳（B1）、躯干 / 裙的环向褶（B2）与卷须钩尖 / 围巾毛边（B3）。**
  *
  * 本文件改动（B1，骨架 + 肩部布壳）：①导出名 `createCharCommaForm` → `createCharCommaSurface`、
  * 根节点名 `char_comma_form` → `char_comma_surface`；②新增 2 个闭合实体薄壳 Mesh `SLEEVE_L`（+x）/
@@ -34,6 +34,22 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * ④环向段数 `LOFT_SEGMENTS` 24 → **120**（一条褶 30° = 10 个点，避免面片感）；只影响放样点的采样密度，
  * 四极值顶点仍在 t = 0 / π/2 / π / 3π/2 上，读数不变。tri 8628 → **11316**（P06 384 → 1920、P08 288 → 1440），
  * draw call 仍 34（褶并入 P06/P08 同一 Mesh，不新增件、不新增材质）。其余 30 件几何与代码一行未改。
+ *
+ * 本文件改动（B3，卷须钩尖 + 围巾毛边；口径 = docs/spec-b.md §8.5 裁定 7/8 + 判据 B-S11…B-S15）：
+ * ①P04（钩）由倒角盒改成**闭合棱柱**：轮廓按参考图正视图行 107–184 的逐行左右缘取
+ * （x = (col − 454)/547.8、Y = (1090 − row)/547.8，与原盒 x 极值 0.0402 / 0.1406 同口径），
+ * 行 148–159 的左缘用 spec-b §5.2 拟合圆（R 22.90 px、圆心 496.06/136.88）的解析值；
+ * 顶部单峰定在 **x +0.09675 / Y 1.80000**（模型 bbox max Y 与 Y 跨度 1.79995 不变）；
+ * z 向仍照 D-08 倒角 0.003 内缩成 4 环，仍在原带 −0.0838…−0.0182 内；
+ * ②P03（茎）保留名字 / wood / 中心锚点，尺寸收到 [0.018, 0.034, 0.058]，完全落在 P04 内、不出渲染
+ * （件数、draw call、材质三样都不变）；
+ * ③P09 由 `addChamferedBox` 换成 `addFringeBox`（同一个 `createPrismGeometry`），毛边**只做 P09 −x
+ * 端面的背景外缘段**（正视行 395–432）：齿高 0.0055–0.0091 m（3–5 px）、齿距按参考实测的阶跃行距序列
+ * 8 / 22 / 4 / 10 行循环（段长 38 行 < 一圈 44 行，段内实际排到 8 行与 21 行两个间距 = 3 齿）；行 433 以下、
+ * 上下边与 +x 边恢复直边；
+ * P10 回到 B2 的直边倒角盒（无毛边）。齿底仍落在原外缘，故围巾 z 上限 +0.1535、覆盖 x 范围、
+ * 两件 bbox 与 draw call（34）全部不动；+x 面保持平面，侧视（相机在 +x）逐像素不变。
+ * tri 11316 → 见 docs/accept-b.md §B3-1。
  *
  * ---- 以下为 form 档历史注释（原样保留，供追溯）----
  * TheFarField 角色原型 comma 的形体版（form）载体。
@@ -1097,6 +1113,309 @@ function createSleeveGeometry(sign: number): THREE.BufferGeometry {
   return geometry;
 }
 
+/* ===================================================================================
+ * B3：卷须钩尖（P04）+ 围巾毛边（P09）
+ * 判据：docs/spec-b.md §8.5 裁定 7 / 8、§8.5.2 判据表（B-S11 判、B-S12 判、B-S13 判·弱；
+ * B-S14 / B-S15 只记录）；读数：docs/accept-b.md §B3。
+ *
+ * 一、卷须钩尖（P04，wood，1 件，中心锚点 [0.0904, 1.7562, −0.051] 不变）。原 P04 是盒
+ * （x 0.0402…0.1406 / Y 1.7124…1.8000），现按参考图正视图逐行左/右缘改成**闭合棱柱**：
+ *  - 轮廓取参考图行 107–184 的逐行左右缘（x = (col − 454)/547.8、Y = (1090 − row)/547.8，
+ *    与原盒 x 极值 0.0402 / 0.1406 同一口径）；行 148–159 的左缘改用 spec-b §5.2 的拟合圆
+ *    （R 22.90 px、圆心 (496.06, 136.88)）解析值，与实测列 476 / 482 / 489 差 ≤1 px，
+ *    使 B-S11 的「凹弧三点定圆」在渲染侧稳定；行 ≥160 的左缘回到实测（卷曲段到 (494, 165.5)）。
+ *  - 顶部单峰：峰顶 **x +0.09675 / Y 1.80000**，即模型 bbox max Y 仍 1.80000（Y 跨度 1.79995 不变，
+ *    B-S12 的身高锚点）。参考图行 100–104 列 486–489 的细尖（Y 1.8073）**超出身高契约，不建模**；
+ *    行 104–108 列 505–511 与行 107 顶缘之间那道 2–3 px 的亮（分割式判背景）按「顶部单峰」合并。
+ *  - z 向照 D-08 倒角 0.003 内缩成 4 环，仍在原带 −0.0838…−0.0182 内（侧视读数不动）。
+ *  - P03（茎）保留名字 / wood / 中心锚点 [0.084, 1.6795, −0.051]，尺寸由 [0.0365, 0.073, 0.0656]
+ *    收到 [0.018, 0.034, 0.058]，完全落在 P04 轮廓内（不参与渲染、与 P04 无共面）。
+ *
+ * 二、围巾毛边（P09，scarf，1 件，不新增 Mesh / 材质）。P09 由 `addChamferedBox` 换成
+ * `addFringeBox`：**闭合倒角棱柱**，只在 −x 外缘（角色右侧＝正视画面左缘）按齿表向内切方齿，
+ * 齿底仍落在原外缘上（最外点、bbox、覆盖 x 范围、z 上限 +0.1535 一个不动）。
+ * **毛边只做背景外缘段**（正视行 395–432 = Y 1.2012…1.2650）：行 433 以下围巾被 B1 袖片遮挡、
+ * 无背景外缘；上下边与 +x 边都是与袖片 / 躯干相接的内部边界（参考图那里是干净直线），一律直边。
+ * 齿高 0.0055–0.0091 m（3–5 px）、齿距取 spec-b §4.2 实测阶跃行距序列 8 / 22 / 4 / 10（0.015 / 0.040 /
+ * 0.007 / 0.018 m）循环，段长 38 行 < 一个循环 44 行，实际排到 3 齿（间距 8、22 行）。
+ * P10 回到 B2 的直边倒角盒（`addChamferedBox`），无毛边。
+ * **只切 −x 面**：正交通道侧视相机在 +x（`viewer/main.ts` 的 `SHOT_DIRECTIONS.side = (1, 0, 0)`），
+ * +x 面必须保持平面，侧视才逐像素不变。
+ * =================================================================================== */
+
+/** 2D 点列的净面积（> 0 = 逆时针）。 */
+function polygonArea2(pts: THREE.Vector2[]): number {
+  let sum = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return sum / 2;
+}
+
+/** 闭合简单多边形归一为逆时针（B3 的棱柱侧壁与内缩都按逆时针口径）。 */
+function toCounterClockwise(pts: THREE.Vector2[]): THREE.Vector2[] {
+  return polygonArea2(pts) >= 0 ? pts : [...pts].reverse();
+}
+
+/**
+ * 逆时针简单多边形的等距内缩（角平分线法）：每顶点沿两条边的内法向平分线移动，
+ * 到两条边的距离都是 c。斜接长度封顶到 5c，避免尖角处自交。
+ */
+function offsetInward(pts: THREE.Vector2[], c: number): THREE.Vector2[] {
+  const n = pts.length;
+  const out: THREE.Vector2[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const prev = pts[(i - 1 + n) % n];
+    const cur = pts[i];
+    const next = pts[(i + 1) % n];
+    const e1 = new THREE.Vector2().subVectors(cur, prev).normalize();
+    const e2 = new THREE.Vector2().subVectors(next, cur).normalize();
+    const n1 = new THREE.Vector2(-e1.y, e1.x); // 逆时针多边形的内法向
+    const n2 = new THREE.Vector2(-e2.y, e2.x);
+    const m = new THREE.Vector2().addVectors(n1, n2);
+    if (m.lengthSq() < 1e-12) {
+      out.push(cur.clone().addScaledVector(n1, c));
+      continue;
+    }
+    m.normalize();
+    const k = Math.max(m.dot(n1), 0.2);
+    out.push(cur.clone().addScaledVector(m, c / k));
+  }
+  return out;
+}
+
+/**
+ * 2D 轮廓 → z 向闭合棱柱（B3 共用）：
+ * z = ±halfZ 用**内缩 chamfer 的轮廓**，z = ±(halfZ − chamfer) 用原轮廓，两者之间是倒角环
+ * （D-08 的 0.003 只削棱不外扩），中间一圈是侧壁，两端平面封口（Earcut，轮廓可凹）。
+ * 故 bbox 的 z 极值仍是 ±halfZ、x / y 极值仍由原轮廓给出。
+ * 闭合体的绕序按有向体积定（负则整体翻转），与 `createSleeveGeometry` 同法。
+ */
+function createPrismGeometry(
+  outline: THREE.Vector2[],
+  halfZ: number,
+  chamfer: number,
+): THREE.BufferGeometry {
+  const outer = toCounterClockwise(outline);
+  const inner = offsetInward(outer, chamfer);
+  const rings = [
+    { z: halfZ, pts: inner },
+    { z: halfZ - chamfer, pts: outer },
+    { z: -halfZ + chamfer, pts: outer },
+    { z: -halfZ, pts: inner },
+  ];
+  const positions: number[] = [];
+  const indices: number[] = [];
+  // 侧壁逐四边面各建 4 个顶点（与 `chamferedBoxGeometry` 同法）：倒角环与侧壁、侧壁与端面之交不共享顶点，
+  // 故 `computeVertexNormals` 不会把相邻面的法向平均掉，平面面仍读成平面（否则大面会整体出现渐变）。
+  const n = outer.length;
+  for (let r = 0; r < rings.length - 1; r += 1) {
+    const upper = rings[r];
+    const lower = rings[r + 1];
+    for (let i = 0; i < n; i += 1) {
+      const i1 = (i + 1) % n;
+      const quad: [number, number, number][] = [
+        [upper.pts[i].x, upper.pts[i].y, upper.z],
+        [upper.pts[i1].x, upper.pts[i1].y, upper.z],
+        [lower.pts[i1].x, lower.pts[i1].y, lower.z],
+        [lower.pts[i].x, lower.pts[i].y, lower.z],
+      ];
+      const base = positions.length / 3;
+      for (const v of quad) positions.push(v[0], v[1], v[2]);
+      // 绕序与两端封口（逆时针轮廓、法向朝外）一致：外法向 = 边方向右转 90°
+      indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    }
+  }
+  const capTris = THREE.ShapeUtils.triangulateShape(inner.map((p) => p.clone()), []);
+  const frontBase = positions.length / 3;
+  for (const p of inner) positions.push(p.x, p.y, halfZ);
+  for (const tri of capTris) indices.push(frontBase + tri[0], frontBase + tri[1], frontBase + tri[2]);
+  const backBase = positions.length / 3;
+  for (const p of inner) positions.push(p.x, p.y, -halfZ);
+  for (const tri of capTris) indices.push(backBase + tri[2], backBase + tri[1], backBase + tri[0]);
+
+  let volume = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i] * 3;
+    const b = indices[i + 1] * 3;
+    const c = indices[i + 2] * 3;
+    volume +=
+      (positions[a] * (positions[b + 1] * positions[c + 2] - positions[b + 2] * positions[c + 1]) -
+        positions[a + 1] * (positions[b] * positions[c + 2] - positions[b + 2] * positions[c]) +
+        positions[a + 2] * (positions[b] * positions[c + 1] - positions[b + 1] * positions[c])) /
+      6;
+  }
+  if (volume < 0) {
+    for (let i = 0; i < indices.length; i += 3) {
+      const swap = indices[i + 1];
+      indices[i + 1] = indices[i + 2];
+      indices[i + 2] = swap;
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/* ---- 一、卷须钩尖（P04） ---- */
+
+/** P04 中心锚点（裁定 8③：不改）。 */
+const P04_CENTER: Vec3 = [0.0904, 1.7562, -0.051];
+/** P04 z 半厚：原带 −0.0838…−0.0182 的一半。 */
+const P04_HALF_Z = 0.0328;
+
+/** 参考图列号 → 模型 x（与 P04 原盒 0.0402 / 0.1406 同口径）。 */
+const refX = (col: number): number => (col - 454) / 547.8;
+/** 参考图行号 → 模型 Y（裁定 11 的读数锚点）。 */
+const refY = (row: number): number => (1090 - row) / 547.8;
+
+/**
+ * P04 逐行轮廓（参考图正视图行 107…184 的左右缘，窗口 x 440–560，同 B0 分割式复测）：
+ * `[row, leftCol, rightCol]`，行 148–159 的左缘取 spec-b §5.2 拟合圆 R 22.90 px / 圆心 (496.06, 136.88)
+ * 的解析值（`496.06 − √(22.90² − (row − 136.88)²)`），其余为实测列号（JPEG 噪声按 ±1 px 抹平）。
+ */
+const P04_PROFILE: [number, number, number][] = [
+  [107, 493, 511], [108, 492, 511], [109, 490.5, 511], [110, 490, 510.5],
+  [111, 490, 511], [112, 490, 511], [113, 490, 511], [114, 490, 516],
+  [115, 490, 516], [116, 489, 516], [117, 489, 517], [118, 489, 518],
+  [119, 488, 520], [120, 488, 521], [121, 487, 521], [122, 487, 522],
+  [123, 486, 525], [124, 486, 525], [125, 486, 525], [126, 486, 525],
+  [127, 485, 525], [128, 484, 526], [129, 483, 526], [130, 482, 527],
+  [131, 482, 527], [132, 481, 528], [133, 481, 528], [134, 480, 528],
+  [135, 479, 528], [136, 479, 528], [137, 479, 528], [138, 477, 528],
+  [139, 476, 528], [140, 476, 528], [141, 476, 528], [142, 476, 528],
+  [143, 476, 528], [144, 476, 529], [145, 476, 529], [146, 476, 529],
+  [147, 476, 529], [148, 476.04, 531], [149, 476.63, 531], [150, 477.30, 531],
+  [151, 478.03, 531], [152, 478.86, 529], [153, 479.80, 529], [154, 480.85, 529],
+  [155, 482.06, 529], [156, 483.46, 528], [157, 485.10, 526], [158, 487.21, 525],
+  [159, 490.13, 525], [160, 490, 525], [161, 491, 525], [162, 491, 525],
+  [163, 491, 525], [164, 493, 524], [165, 494, 522], [166, 494, 521],
+  [167, 493, 520], [168, 493, 519], [169, 493, 518], [170, 492, 517],
+  [171, 492, 517], [172, 491, 517], [173, 491, 515], [174, 491, 515],
+  [175, 491, 513], [176, 490, 511], [177, 489, 510], [178, 488, 509],
+  [179, 486, 508], [180, 485, 507], [181, 484, 505], [182, 483, 505],
+  [183, 482, 503], [184, 481, 502],
+];
+
+/**
+ * P04 顶部单峰（行 → 列）：自左缘最高点 (493,107) 升到峰顶 (507,104)，再落到右缘 (511,107)。
+ * 峰顶的 Y 强制为 **1.80000**（不是 (1090−104)/547.8 = 1.79993），使模型 bbox 的 Y 跨度
+ * 仍是 1.79995（B-S12 的硬门）；其余点按行换算。
+ */
+const P04_TOP: [number, number, number][] = [
+  [493, 107, 0],
+  [497, 106, 0],
+  [501, 105.1, 0],
+  [504, 104.4, 0],
+  [507, 104, 1.8],
+  [509, 104.3, 0],
+  [510.5, 105.2, 0],
+  [511, 106.3, 0],
+];
+
+/**
+ * 卷须钩尖几何：闭合棱柱（z 半厚 0.0328、D-08 倒角 0.003），轮廓 = 顶部单峰 + 右缘下行 +
+ * 左缘上行（含行 148–166 的凹弧卷曲）。坐标按 P04 中心锚点烘焙成局部坐标。
+ */
+function createTendrilHookGeometry(): THREE.BufferGeometry {
+  const world: THREE.Vector2[] = [];
+  for (const [col, row, fixedY] of P04_TOP) {
+    world.push(new THREE.Vector2(refX(col) - P04_CENTER[0], (fixedY || refY(row)) - P04_CENTER[1]));
+  }
+  for (let i = 1; i < P04_PROFILE.length; i += 1) {
+    const [row, , right] = P04_PROFILE[i];
+    world.push(new THREE.Vector2(refX(right) - P04_CENTER[0], refY(row) - P04_CENTER[1]));
+  }
+  for (let i = P04_PROFILE.length - 2; i >= 0; i -= 1) {
+    const [row, left] = P04_PROFILE[i];
+    world.push(new THREE.Vector2(refX(left) - P04_CENTER[0], refY(row) - P04_CENTER[1]));
+  }
+  return createPrismGeometry(world, P04_HALF_Z, BEVEL_RADIUS);
+}
+
+/* ---- 二、围巾毛边（P09） ---- */
+
+/**
+ * 毛边齿表（世界 Y）：`[yBottom, yTop, depth]` —— 在 −x 外缘上把 yBottom…yTop 这一段向内切掉
+ * depth（方齿，齿底仍是原外缘）；齿距 = 相邻齿中心距，齿高 = depth。
+ * **只在 P09 −x 端面的背景外缘段**（正视行 395–432；行 433 以下被 B1 袖片遮挡，恢复直边）。
+ * 齿距按 spec-b §4.2 的实测阶跃行距序列 8 / 22 / 4 / 10（0.0146 / 0.0402 / 0.0073 / 0.0183 m）循环，
+ * 段长 38 行 < 一个循环 44 行：实际 3 齿（行 400–403 / 408–411 / 429–432），中心距 **8 行 → 21.5 行**，
+ * 第 4 齿（4 行距）落在段底之下、被截掉；故本段是「不等距」，不是等距方齿。
+ * 首齿自段顶下移 4 行：顶角 45° 削角（`fringeRectOutline` 的 k = 0.003）会吃掉贴顶齿的可见深度。
+ * 齿高（向内切深）0.0055–0.0091 m = 3–5 px，渲染台阶读 3–6 px。
+ */
+const P09_TEETH: [number, number, number][] = [
+  [1.201168, 1.206644, 0.0091],
+  [1.239503, 1.244978, 0.0055],
+  [1.254107, 1.259584, 0.0073],
+];
+
+/**
+ * 带毛边齿的矩形轮廓（局部坐标，x −hx…+hx、y −hy…+hy）；−x 边自下而上按齿表切方齿。
+ * 齿表为世界 Y，传入时按 `centerY` 换成局部 Y。
+ * 矩形的 4 个角按 `bevel` 削 45°（与 `chamferedBoxGeometry` 的竖棱倒角同口径）：
+ * 这样侧壁在 y = ±hy 处的可见面才是 45° 倒角面而不是 90° 竖棱，侧视读数才不动。
+ */
+function fringeRectOutline(
+  hx: number,
+  hy: number,
+  centerY: number,
+  teeth: [number, number, number][],
+  bevel: number,
+): THREE.Vector2[] {
+  const k = Math.min(bevel, hx * 0.25, hy * 0.25);
+  const pts: THREE.Vector2[] = [
+    new THREE.Vector2(hx, hy - k),
+    new THREE.Vector2(hx, -hy + k),
+    new THREE.Vector2(hx - k, -hy),
+    new THREE.Vector2(-hx + k, -hy),
+    new THREE.Vector2(-hx, -hy + k),
+  ];
+  const sorted = [...teeth].sort((a, b) => a[0] - b[0]);
+  for (const [yBottom, yTop, depth] of sorted) {
+    pts.push(new THREE.Vector2(-hx, yBottom - centerY));
+    pts.push(new THREE.Vector2(-hx + depth, yBottom - centerY));
+    pts.push(new THREE.Vector2(-hx + depth, yTop - centerY));
+    pts.push(new THREE.Vector2(-hx, yTop - centerY));
+  }
+  pts.push(new THREE.Vector2(-hx, hy - k));
+  pts.push(new THREE.Vector2(-hx + k, hy));
+  pts.push(new THREE.Vector2(hx - k, hy));
+  // 去掉相邻重合点（齿底与矩形边相接处）
+  const dedup: THREE.Vector2[] = [];
+  for (const p of pts) {
+    const last = dedup[dedup.length - 1];
+    if (last && Math.abs(last.x - p.x) < 1e-9 && Math.abs(last.y - p.y) < 1e-9) continue;
+    dedup.push(p);
+  }
+  if (dedup.length > 1) {
+    const first = dedup[0];
+    const last = dedup[dedup.length - 1];
+    if (Math.abs(first.x - last.x) < 1e-9 && Math.abs(first.y - last.y) < 1e-9) dedup.pop();
+  }
+  return dedup;
+}
+
+/** 带毛边的围巾件（P09）：闭合倒角棱柱，共用 `MATERIALS.scarf`，不新增 Mesh / 材质。 */
+function addFringeBox(
+  root: THREE.Group,
+  name: string,
+  size: Vec3,
+  at: Vec3,
+  teeth: [number, number, number][],
+): THREE.Mesh {
+  const outline = fringeRectOutline(size[0] / 2, size[1] / 2, at[1], teeth, BEVEL_RADIUS);
+  const mesh = new THREE.Mesh(createPrismGeometry(outline, size[2] / 2, BEVEL_RADIUS), MATERIALS.scarf);
+  root.add(finish(mesh, name, at));
+  return mesh;
+}
+
 /**
  * P06 躯干放样层（8 截面 + 顶底封口 = 10 层；行号与 a/b/中心均取 spec-form.md §3.2 逐层表）：
  * 行 415 / 430 / 470 / 500 / 540 / 570 / 580 / 594 → Y 1.2322 / 1.2048 / 1.1318 / 1.0770 / 1.0040 / 0.9493 / 0.9311 / 0.9054。
@@ -1152,8 +1471,10 @@ export function createCharCommaSurface(): THREE.Group {
   root.add(finish(p01, 'P01', P01_CENTER));
   // P02 盘心凸台：正面 +0.1535 与直径 0.2154 不动，后端随盘面内凹延长到 +0.1285（height 0.025 / 中心 0.141）
   addChamferedCylinder(root, 'P02', 0.1077, 0.025, 'z', [0.02, 1.465, 0.141], 'wood');
-  addChamferedBox(root, 'P03', [0.0365, 0.073, 0.0656], [0.084, 1.6795, -0.051], 'wood');
-  addChamferedBox(root, 'P04', [0.1004, 0.0876, 0.0656], [0.0904, 1.7562, -0.051], 'wood');
+  // B3：P03（茎）收到 [0.018, 0.034, 0.058]（名字 / wood / 中心锚点不变），完全落在 P04 轮廓内，不参与渲染
+  addChamferedBox(root, 'P03', [0.018, 0.034, 0.058], [0.084, 1.6795, -0.051], 'wood');
+  // B3：P04（钩）由盒改成卷曲收尖的闭合棱柱（参考图逐行轮廓 + 行 148–159 的左缘凹弧 R 0.0418）
+  root.add(finish(new THREE.Mesh(createTendrilHookGeometry(), MATERIALS.wood), 'P04', P04_CENTER));
   addChamferedCylinder(root, 'P05', 0.04655, 0.073, 'y', [-0.01, 1.2505, 0], 'wood');
 
   // ---- 躯干与裙（P06–P08；F2：P06 / P08 改超椭圆放样体，P07 仍并入 D-04 皮带扣）
@@ -1183,9 +1504,11 @@ export function createCharCommaSurface(): THREE.Group {
   addLoft(root, 'P08', P08_LAYERS);
 
   // ---- 围巾（P09–P10；D6：两件补 D-08 倒角，尺寸/中心/材质/名字不变）
-  addChamferedBox(root, 'P09', [0.4436, 0.0913, 0.2277], [-0.067, 1.2213, -0.005], 'scarf');
-  // P10 第二轮收窄（docs/spec-block.md §10.2）：x 收到 [−0.1808, −0.0438]，Y 向与 z 位移不变
-  const p10 = addChamferedBox(root, 'P10', [0.137, 0.23, 0.073], [-0.1123, 1.0533, 0.075], 'scarf');
+  // B3：毛边只做 P09 −x 端面的背景外缘段（正视行 395–432），仍是闭合倒角棱柱，几何并入原 Mesh（draw call 不增）
+  addFringeBox(root, 'P09', [0.4436, 0.0913, 0.2277], [-0.067, 1.2213, -0.005], P09_TEETH);
+  // P10 第二轮收窄（docs/spec-block.md §10.2）：x 收到 [−0.1808, −0.0438]，Y 向与 z 位移不变；
+  // B3 修订：P10 回到 B2 的直边倒角盒（行 433 以下围巾被袖片遮挡，无背景外缘可切齿）
+  addChamferedBox(root, 'P10', [0.137, 0.23, 0.073], [-0.1123, 1.0533, 0.075], 'scarf');
 
   // ---- 双臂（P11–P16）与手（P13/P16）：轴沿 x，右侧 +x、左侧 −x 各建一份。
   // F3：上臂按 43 px 加粗、肘与腕建「缩颈 + 球节头」、内端圆收成肩部过渡（spec-form §2.2 / §4 / 裁定 3/4/17/18）。
