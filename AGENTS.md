@@ -45,6 +45,7 @@
 | char-comma-block | TheFarField | [char-comma-block.ts](TheFarField/char_comma/src/char-comma-block.ts) | `createCharCommaBlock()` | 1.4132 × 1.8000 × 0.5361 | 944 | 24 | 完整 | 未交付（无注入目标） | 215054f |
 | char-comma-detail | TheFarField | [char-comma-detail.ts](TheFarField/char_comma/src/char-comma-detail.ts) | `createCharCommaDetail()` | 1.4132 × 1.79995 × 0.5847 | 3740 | 32 | 完整 | 未交付（无注入目标） | 6fd89a4 |
 | char-comma-form | TheFarField | [char-comma-form.ts](TheFarField/char_comma/src/char-comma-form.ts) | `createCharCommaForm()` | 1.4132 × 1.79995 × 0.5847 | 7764 | 32 | 完整 | 未交付（无注入目标） | c04214d |
+| char-comma-surface | TheFarField | [char-comma-surface.ts](TheFarField/char_comma/src/char-comma-surface.ts) | `createCharCommaSurface()` | 1.4132 × 1.79995 × 0.5847 | 12658 | 34 | 完整 | 未交付（无注入目标） | bf619f2 |
 
 - 「文档状态」只有完整 / 简略 / 缺失三档；char-comma 标简略：`TheFarField/AGENTS.md` 已有代码路径、导出、浏览台 id
   与实测尺寸/tri/draw call，缺材质清单、节点树、朝向约定。
