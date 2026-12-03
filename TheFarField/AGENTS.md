@@ -85,3 +85,26 @@
   正交通道 0.9° 俯角同 detail（裁定 11）
 - 交付：暂无注入目标
 - 台账：[ledger.md](char_comma/docs/ledger.md)（同 block 版一份台账，四段）
+
+## TheFarField 角色原型 comma（表面版 char-comma-surface）
+
+- 代码：`TheFarField/char_comma/src/char-comma-surface.ts`（由 `char-comma-form.ts` 复制，五版并排，互不影响）
+- 导出：`createCharCommaSurface(): THREE.Group`（文件唯一导出，无参数）
+- 浏览台：资产 id `char-comma-surface`；`pitchNode = char_comma_surface`、pitch 固定 0、yaw ±180°
+- 契约：单位米；脚底 y=0；**面朝 +Z**；根节点 `char_comma_surface`；P01–P24 + D01/D02/D03/D05 + `SLEEVE_L/R`
+  共 **34 件**直接挂根，无嵌套、无骨骼、无动画、无贴图；4 个材质族（wood / cloth / leather / scarf）跨件共享
+- 尺寸 X × Y × Z：1.4132 × 1.79995 × 0.584732 m（与 form 逐位相同，Z 由 −0.431232 到 +0.1535）
+- tri：12658；draw call：34（正交通道关阴影、单 pass 读数）；材质实例 4；Mesh 34
+- 与 form 的差别（表面档只改这一层）：新增左右袖片 `SLEEVE_L/R`（闭合薄壳）；P06 躯干 / P08 裙加**环向径向褶**
+  （只向内 0–0.004，12 条，四极值方向 ±10° 渐隐）；P09 −x 端面行 395–432 加围巾毛边（3 齿）；P04 钩由盒改
+  **卷曲收尖棱柱**、P03 茎缩进 P04；其余 30 件与 form 逐位相同
+- 规格：[spec-b.md](char_comma/docs/spec-b.md)（§8.5 裁定 1–8、§8.5.2 判据表 B-S1…B-S15、§8.7 追补 9–12）
+- 验收：[accept-b-a1.md](char_comma/docs/accept-b-a1.md) A1 独立验收**通过**（8 条判据全过、7 条记录、0 项不通过、
+  2 条存疑为口径/派生量）；分包含 [accept-b.md](char_comma/docs/accept-b.md) 的 B1/B2/B3 各节
+- 取图：`npm run viewer:build -- char-comma-surface` 后开 `?ortho=1&clean=1&asset=char-comma-surface&view=front|side|back`
+  （2048×1152、547.8 px/m）
+- 已知偏差（均不判不合格）：前视行 380–431、x +0.133…+0.172 是 form 基线 P24 卷筒（参考图该处为背景），
+  肩部读数须用「首个布像素」；袖片外缘 +0.2574 比参考 +0.2738 内收 0.0164（B-S5 门槛内）；破边尖、斜坡圆角、
+  斜披折线未建模（均为记录项）；正交通道 0.9° 俯角同 form
+- 交付：暂无注入目标
+- 台账：[ledger.md](char_comma/docs/ledger.md)（状态 / 已定决策 / 未决 / 下一包，B 档收尾时为最新）
