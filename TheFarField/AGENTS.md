@@ -108,3 +108,31 @@
   斜披折线未建模（均为记录项）；正交通道 0.9° 俯角同 form
 - 交付：暂无注入目标
 - 台账：[ledger.md](char_comma/docs/ledger.md)（状态 / 已定决策 / 未决 / 下一包，B 档收尾时为最新）
+
+## TheFarField 角色原型 comma（素模版 char-comma-clay）
+
+- 代码：`TheFarField/char_comma/src/char-comma-clay.ts`（**从零重做**，与 model / block / detail / form / surface 五版并排、互不影响）
+- 导出：`createCharCommaClay(): THREE.Group`（文件唯一导出，无参数）
+- 浏览台：资产 id `char-comma-clay`；`pitchNode = char_comma_clay`、pitch 固定 0、yaw ±180°（`viewer/assets.ts`）
+- 契约：单位米；Y 向上；脚底 y=0；**面朝 +Z**；角色左手侧 = +X；中轴过 x=0 / z=0；总高 1.800 m；T-pose；
+  根节点 `char_comma_clay`；全部部件是 Mesh 直接挂根节点，无嵌套、无骨骼、无动画；
+  **整模型共用一个灰泥 `MeshStandardMaterial` 实例**（0xb9b4ac / roughness 0.85），无贴图、无顶点色
+- 分件（6 个导出各返 Mesh[]）：`char-comma-clay-body.ts`（`buildCommaClayBody(material)`）、`-cloth.ts`（`createCommaCloth()`）、
+  `-belt.ts`（`createCommaBelt()`）、`-scarf.ts`（`createCommaScarf()`，2 Mesh）、`-pack.ts`（`createCommaPack()`，1 Mesh）、
+  `-pack-gear.ts`（`createCommaPackGear()`，2 Mesh）；几何工具在 `-geo.ts`，尺寸常量在 `-frame.ts`（背包两件写在自己文件顶部）
+- 尺寸 X × Y × Z：1.430 × 1.800 × 0.547 m（Z 由 −0.397 到 +0.150）
+- tri：19284；draw call：45（正交通道关阴影、单 pass 读数）；材质实例 1
+- 取图：`npm run viewer:build -- char-comma-clay` 后开 `?ortho=1&clean=1&asset=char-comma-clay&view=front|side|back`
+  （2048×1152、547.8 px/m）
+- 验收方式：每单由主美亲自重跑 `npx tsc --noEmit`（单文件 strict）+ `viewer:build` + 三视图截图 + 参考图 overlay
+  （diff 红 = 仅参考、蓝 = 仅渲染、灰 = 重合）；素模**无 `spec-*.md` / `accept-*.md`**，读数与裁定只记在台账与本小节
+- 正交 IoU（只作记录、不作硬门槛）：front 0.8678 / side 0.8619 / back 0.8497
+- 三视图不自洽裁定：包体半宽随高度收窄（正视不露包体 vs 背视 ±0.208）；铺盖卷按侧视整体下移 25 mm（顶 1.2565）；
+  胸前圆环取正视 y；侧袋袋口取侧视与背视一致的 y≈0.961；背包后表面取恒定 z −0.375、盖板 −0.385；
+  肩带 z 取正视 x 读数（与侧视差 20–80 mm）
+- 已知偏差（均不判不合格）：背面竖带与下袋 x 向重叠 13 mm（竖带埋入下袋内侧）；铺盖卷后缘与顶盖竖盒 7 mm 穿插；
+  侧视包体后缘 10–13 mm 蓝带；−X 端面未做铺盖卷螺旋；围巾袖后垂片在背视多出约 1000 px；
+  front / back IoU 未达 0.90，提分须先修头盘 / 腿 / 脚的历史差异（另开一包）
+- 交付：未交付（TheFarField 无注入目标）；**本轮未做 git 提交**（分支 `feat/comma-surface-clay`：`viewer/assets.ts` 已注册，
+  9 个新文件未入库）
+- 台账：[ledger.md](char_comma/docs/ledger.md)（同其余版本一份台账，四段）

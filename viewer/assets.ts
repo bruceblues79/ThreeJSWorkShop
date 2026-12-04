@@ -11,6 +11,7 @@ import { createCharCommaBlock } from '../TheFarField/char_comma/src/char-comma-b
 import { createCharCommaDetail } from '../TheFarField/char_comma/src/char-comma-detail';
 import { createCharCommaForm } from '../TheFarField/char_comma/src/char-comma-form';
 import { createCharCommaSurface } from '../TheFarField/char_comma/src/char-comma-surface';
+import { createCharCommaClay } from '../TheFarField/char_comma/src/char-comma-clay';
 
 /**
  * 公用浏览台的资产注册表。
@@ -168,5 +169,16 @@ export const ASSETS: AssetEntry[] = [
     pitch: 0,
     pitchNode: 'char_comma_surface',
     note: 'B1 骨架 + 袖片 · 面朝 +Z · 脚底 y=0',
+  },
+  {
+    id: 'char-comma-clay',
+    label: '远方田野角色 comma 素模 v1',
+    create: createCharCommaClay,
+    yawRange: 180,
+    pitchMin: 0,
+    pitchMax: 0,
+    pitch: 0,
+    pitchNode: 'char_comma_clay',
+    note: '素模 · 面朝 +Z · 脚底 y=0 · 总高 1.80 m',
   },
 ];

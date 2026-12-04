@@ -46,6 +46,7 @@
 | char-comma-detail | TheFarField | [char-comma-detail.ts](TheFarField/char_comma/src/char-comma-detail.ts) | `createCharCommaDetail()` | 1.4132 × 1.79995 × 0.5847 | 3740 | 32 | 完整 | 未交付（无注入目标） | 6fd89a4 |
 | char-comma-form | TheFarField | [char-comma-form.ts](TheFarField/char_comma/src/char-comma-form.ts) | `createCharCommaForm()` | 1.4132 × 1.79995 × 0.5847 | 7764 | 32 | 完整 | 未交付（无注入目标） | c04214d |
 | char-comma-surface | TheFarField | [char-comma-surface.ts](TheFarField/char_comma/src/char-comma-surface.ts) | `createCharCommaSurface()` | 1.4132 × 1.79995 × 0.5847 | 12658 | 34 | 完整 | 未交付（无注入目标） | bf619f2 |
+| char-comma-clay | TheFarField | [char-comma-clay.ts](TheFarField/char_comma/src/char-comma-clay.ts) | `createCharCommaClay()` | 1.430 × 1.800 × 0.547 | 19284 | 45 | 简略 | 未交付（无注入目标） | 未提交 |
 
 - 「文档状态」只有完整 / 简略 / 缺失三档；char-comma 标简略：`TheFarField/AGENTS.md` 已有代码路径、导出、浏览台 id
   与实测尺寸/tri/draw call，缺材质清单、节点树、朝向约定。
@@ -53,6 +54,8 @@
   7 件 HarborDefender 资产均已拷入兄弟项目 `src/scene-assets/`，其中 cannon、pirate-ship 与本仓库逐字节相同，
   其余 5 件只差文件头注释；wall 曾在兄弟项目侧领先一版（v6 天空镜面积水），现已回流本仓库（1b09ab6）。
 - 「最后变动提交」取 `git log -1 --format='%h %s' -- <该资产的 model.ts 路径>`。
+- char-comma-clay 是从零重做的素模版（单一灰泥材质、无贴图），本轮**未做 git 提交**，故「最后变动提交」记为未提交；
+  读数与裁定见 [TheFarField/AGENTS.md](TheFarField/AGENTS.md) 的素模小节与 `TheFarField/char_comma/docs/ledger.md`。
 
 # 资产交付流程
 
