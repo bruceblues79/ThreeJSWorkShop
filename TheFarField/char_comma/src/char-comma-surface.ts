@@ -122,12 +122,15 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 type Vec3 = [number, number, number];
 type Axis = 'y' | 'x' | 'z';
 
-/** 4 个材质族各 1 个纯色实例，32 件共用；本轮只判轮廓与比例，不判配色。 */
+/** 素模：全部件共用 1 个纯灰实例（2026-12-04 起），只判形体与表面，不判配色。 */
+const CLAY_MATERIAL = new THREE.MeshStandardMaterial({ color: 0xc8c8c8, roughness: 0.65, metalness: 0.02 });
+
+/** 4 个材质族键保留，均指向同一素模实例；件数与 draw call 不变。 */
 const MATERIALS = {
-  wood: new THREE.MeshLambertMaterial({ color: 0x9a6f45 }),
-  cloth: new THREE.MeshLambertMaterial({ color: 0x8f8f89 }),
-  leather: new THREE.MeshLambertMaterial({ color: 0x5b3a25 }),
-  scarf: new THREE.MeshLambertMaterial({ color: 0xb3352e }),
+  wood: CLAY_MATERIAL,
+  cloth: CLAY_MATERIAL,
+  leather: CLAY_MATERIAL,
+  scarf: CLAY_MATERIAL,
 } as const;
 
 type MaterialFamily = keyof typeof MATERIALS;
